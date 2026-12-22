@@ -86,7 +86,7 @@ export class SupabaseBackend implements Backend {
       },
       parcels: (parcels.data ?? []).map(x => ({ id: x.id, ownerId: x.owner_id, x: x.x, y: x.y, building: x.building as ParcelBuilding, golden: x.golden })),
       sessions: (sessions.data ?? []).map(s => ({
-        id: s.id, start: s.started_at, planned: s.planned, minutes: s.minutes, completed: s.completed, strict: s.strict, subject: s.subject ?? undefined,
+        id: s.id, start: s.started_at, planned: s.planned, minutes: s.minutes, completed: s.completed, strict: s.strict_mode, subject: s.subject ?? undefined,
       })),
     }
   }

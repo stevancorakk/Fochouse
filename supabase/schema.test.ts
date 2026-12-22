@@ -18,6 +18,7 @@ create function auth.uid() returns uuid language sql stable as $$ select nullif(
 let db: PGlite
 const A = '00000000-0000-0000-0000-00000000000a'
 const B = '00000000-0000-0000-0000-00000000000b'
+const C = '00000000-0000-0000-0000-00000000000c'
 const as = (u: string) => db.query(`select set_config('test.uid', $1, false)`, [u])
 const one = async <T = Record<string, unknown>>(q: string, p: unknown[] = []) => (await db.query<T>(q, p)).rows[0]
 
@@ -25,7 +26,7 @@ beforeAll(async () => {
   db = new PGlite()
   await db.exec(AUTH_STUB)
   await db.exec(SQL)
-  await db.query(`insert into auth.users values ($1, '{"username":"marko"}'), ($2, '{"username":"ana"}')`, [A, B])
+  await db.query(`insert into auth.users values ($1, '{"username":"marko"}'), ($2, '{"username":"ana"}'), ($3, '{"username":"jovan"}')`, [A, B, C])
 })
 
 describe('schema.sql', () => {
@@ -41,6 +42,19 @@ describe('schema.sql', () => {
     await db.query(`update public.sessions set started_at = now() - interval '51 minutes' where id = $1`, [s.r.id])
     const f = await one<{ r: { minutes: number; completed: boolean; reward: Record<string, number> } }>(`select public.finish_session($1, true) r`, [s.r.id])
     expect(f.r).toMatchObject({ minutes: 50, completed: true, reward: { struja: 50, drvo: 10, cigle: 5, staklo: 0 } })
+  })
+
+  it('sesija do kraja daje materijale i kad server izbroji par sekundi manje', async () => {
+    await as(C)
+    const s = await one<{ r: { id: string } }>(`select public.start_session(90, false, 'OS') r`)
+    await db.query(`update public.sessions set started_at = now() - interval '89 minutes 20 seconds' where id = $1`, [s.r.id])
+    const f = await one<{ r: { minutes: number; completed: boolean; reward: Record<string, number> } }>(`select public.finish_session($1, true) r`, [s.r.id])
+    expect(f.r).toMatchObject({ minutes: 90, completed: true, reward: { struja: 90, drvo: 15, cigle: 10, staklo: 2 } })
+    // odustajanje posle 40 min: samo struja
+    const q = await one<{ r: { id: string } }>(`select public.start_session(120, false, 'OS') r`)
+    await db.query(`update public.sessions set started_at = now() - interval '40 minutes' where id = $1`, [q.r.id])
+    const g = await one<{ r: { minutes: number; completed: boolean } }>(`select public.finish_session($1, false) r`, [q.r.id])
+    expect(g.r).toMatchObject({ minutes: 40, completed: false })
   })
 
   it('strogi režim i niz', async () => {

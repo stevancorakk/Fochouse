@@ -1,10 +1,12 @@
-import { useState, type ReactNode } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { GRACE_SECONDS, useFocus } from '../lib/focus'
 import { useGame } from '../game/GameProvider'
 import { belgradeDay, sessionReward } from '../game/rules'
 import { RewardLine } from '../components/game'
 import { formatMinutes } from '../lib/dates'
 import { PageTitle } from '../components/ui'
+import { GroupMap, useGroupColors } from '../components/GroupMap'
+import { MAX_SESSION_MIN } from '../game/rules'
 
 const PRESETS = [25, 50, 90, 120, 180]
 
@@ -30,6 +32,14 @@ export function Focus() {
   const f = useFocus()
   const [subject, setSubject] = useState('')
   const [minutes, setMinutes] = useState(50)
+  const [custom, setCustom] = useState('')
+  const me = game.state!.profile
+  const colors = useGroupColors(game.group, me.id)
+  // dok traje tvoja sesija, i ti se na mapi vidiš kao da učiš (bez čekanja osvežavanja)
+  const isActive = !!f.active
+  const liveGroup = useMemo(() => game.group && isActive
+    ? { ...game.group, members: game.group.members.map(m => m.id === me.id ? { ...m, studying: true } : m) }
+    : game.group, [game.group, isActive, me.id])
   const [fullscreen, setFullscreen] = useState(false)
   const [strict, setStrict] = useState(false)
   const [confirmQuit, setConfirmQuit] = useState(false)
@@ -51,8 +61,11 @@ export function Focus() {
     const ss = Math.floor((left % 60_000) / 1000)
     const hh = Math.floor(mm / 60)
     const time = hh > 0 ? `${hh}:${String(mm % 60).padStart(2, '0')}:${String(ss).padStart(2, '0')}` : `${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}`
+    const g = liveGroup
+    const studyingNow = g ? g.members.filter(m => m.studying && m.id !== me.id) : []
     return (
-      <div className="flex min-h-[80vh] flex-col items-center justify-center gap-8 rounded-[28px] bg-night p-8 text-white">
+      <div className="flex flex-col gap-4">
+      <div className={`flex flex-col items-center justify-center gap-8 rounded-[28px] bg-night p-8 text-white ${g ? 'min-h-[60vh]' : 'min-h-[80vh]'}`}>
         <p className="text-[13px] font-extrabold text-lime">Fokus sesija u toku</p>
         <h1 className="text-center text-3xl font-extrabold">{f.active.subject}</h1>
         <Ring progress={1 - left / total}>
@@ -75,6 +88,30 @@ export function Focus() {
             Odustani
           </button>
         )}
+      </div>
+      {g && (
+        <section className="card flex flex-col gap-3" aria-label="Grupa uživo">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 className="lbl">{g.name} · uživo</h2>
+            <span className="text-[13px] text-muted">
+              {studyingNow.length === 0 ? 'Niko drugi trenutno ne uči' : `Sada uči: ${studyingNow.map(m => m.username).join(', ')}`}
+            </span>
+          </div>
+          <GroupMap
+            g={g} meId={me.id} myDecor={me.decor} colors={colors}
+            className="h-[48vh] min-h-[320px] rounded-[22px] bg-[radial-gradient(ellipse_at_50%_55%,#FBFAF0_0%,#E3E2C6_80%)] dark:bg-[radial-gradient(ellipse_at_50%_55%,#2C3020_0%,#1A1C12_80%)]"
+          />
+          <ul className="flex flex-wrap gap-2 text-[13px]">
+            {[...g.members].sort((a, b) => Number(b.studying) - Number(a.studying) || Number(b.lit) - Number(a.lit)).map(m => (
+              <li key={m.id} className="flex items-center gap-1.5 rounded-full border border-line px-2.5 py-1">
+                <span className={`h-2.5 w-2.5 rounded-full ${m.studying || m.lit ? 'bg-[#F5B425]' : 'bg-[#9A9C8A]'}`} />
+                <span className="font-bold">{m.username}{m.id === me.id ? ' (ti)' : ''}</span>
+                <span className="text-muted">{m.studying ? 'uči sada' : m.lit ? 'svetla upaljena' : 'ugašeno'}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       </div>
     )
   }
@@ -113,18 +150,30 @@ export function Focus() {
                 key={p}
                 type="button"
                 aria-pressed={minutes === p}
-                onClick={() => setMinutes(p)}
+                onClick={() => { setMinutes(p); setCustom('') }}
                 className={`btn ${minutes === p ? 'bg-ink text-ground' : 'border border-line bg-surface hover:bg-ground'}`}
               >
                 {formatMinutes(p)}
               </button>
             ))}
-            <label className="flex items-center gap-2 text-sm">
-              <span className="sr-only">Svoje trajanje u minutima</span>
-              <input type="number" min={5} max={240} value={minutes} onChange={e => setMinutes(Math.max(5, Math.min(240, Number(e.target.value) || 5)))} className="field w-24" />
+            <label className="flex items-center gap-2 text-sm font-medium">
+              Svoje:
+              <input
+                type="text" inputMode="numeric" placeholder="npr. 70" aria-label="Svoje trajanje u minutima"
+                value={custom}
+                onChange={e => {
+                  const v = e.target.value.replace(/\D/g, '').slice(0, 3)
+                  setCustom(v)
+                  const n = Number(v)
+                  if (n >= 5) setMinutes(Math.min(MAX_SESSION_MIN, n))
+                }}
+                onBlur={() => { if (custom) setCustom(String(minutes)) }}
+                className={`field w-24 ${custom ? 'border-ink' : ''}`}
+              />
               min
             </label>
           </div>
+          <p className="text-[13px] text-muted">Upiši bilo koje vreme od 5 do {MAX_SESSION_MIN} minuta. Od 25 min dobijaš drvo, od 50 min i cigle, od 90 min i staklo, a struju za svaki minut.</p>
         </fieldset>
         <label className="flex items-center gap-3 text-[15px]">
           <input type="checkbox" checked={fullscreen} onChange={e => setFullscreen(e.target.checked)} className="h-5 w-5 accent-accent" />

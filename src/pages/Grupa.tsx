@@ -1,11 +1,10 @@
-import { useMemo, useState, type FormEvent } from 'react'
+import { useState, type FormEvent } from 'react'
 import { useGame } from '../game/GameProvider'
 import { backend } from '../game/backend'
 import { DEMO_CODE } from '../game/local'
 import { HOUSE, MAX_GROUP, TROPHY, daysLeftInSeason, seasonOf, seasonRange } from '../game/rules'
-import { PLAYER_COLORS, worldSvg } from '../game/iso'
 import { Card, PageTitle } from '../components/ui'
-import { PanZoomMap } from '../components/PanZoomMap'
+import { GroupMap, useGroupColors } from '../components/GroupMap'
 import { formatMinutes } from '../lib/dates'
 
 function NoGroup() {
@@ -49,23 +48,9 @@ export function Grupa() {
   const [copied, setCopied] = useState(false)
   const [leaving, setLeaving] = useState(false)
 
-  const colors = useMemo(() => {
-    const m: Record<string, string> = {}
-    ;[...(g?.members ?? [])].sort((a, b) => a.id.localeCompare(b.id)).forEach((x, i) => { m[x.id] = x.id === me.id ? '#F5B425' : PLAYER_COLORS[(i % (PLAYER_COLORS.length - 1)) + 1] })
-    return m
-  }, [g, me.id])
+  const colors = useGroupColors(g, me.id)
 
-  const map = useMemo(() => {
-    if (!g) return null
-    return worldSvg({
-      label: `Mapa grupe ${g.name}`,
-      parcels: g.parcels,
-      owners: Object.fromEntries(g.members.map(m => [m.id, { level: m.houseLevel, lit: m.lit, color: colors[m.id], trophies: m.trophies.map(t => t.kind), decor: m.id === me.id ? me.decor : [] }])),
-      margin: 1, u: 13,
-    })
-  }, [g, colors, me])
-
-  if (!g || !map) return <NoGroup />
+  if (!g) return <NoGroup />
 
   const byHours = [...g.members].sort((a, b) => b.seasonMin - a.seasonMin)
   const byEstate = [...g.members].sort((a, b) => b.parcels - a.parcels || b.points - a.points)
@@ -83,7 +68,7 @@ export function Grupa() {
         <span className="grid h-9 w-9 flex-none place-items-center rounded-full font-extrabold text-white" style={{ background: colors[m.id] }}>{m.username[0]?.toUpperCase()}</span>
         <span className="min-w-0 flex-1">
           <span className="block truncate font-bold">{m.username}{m.id === me.id ? ' (ti)' : ''}</span>
-          <span className="block text-xs text-muted">{HOUSE[m.houseLevel].name} · {m.lit ? 'svetla upaljena' : 'svetla ugašena'}</span>
+          <span className="block text-xs text-muted">{HOUSE[m.houseLevel].name} · {m.studying ? 'upravo uči' : m.lit ? 'svetla upaljena' : 'svetla ugašena'}</span>
         </span>
         <span className="font-extrabold tabular-nums">{value}</span>
       </button>
@@ -97,23 +82,12 @@ export function Grupa() {
       </PageTitle>
 
       <div className="flex flex-wrap gap-4">
-        <PanZoomMap
-          svg={map.svg}
+        <GroupMap
+          g={g} meId={me.id} myDecor={me.decor} colors={colors}
           className="h-[62vh] min-h-[380px] min-w-0 flex-[2_1_520px] self-start rounded-[28px] bg-[radial-gradient(ellipse_at_50%_55%,#FBFAF0_0%,#E3E2C6_80%)] dark:bg-[radial-gradient(ellipse_at_50%_55%,#2C3020_0%,#1A1C12_80%)] lg:h-[640px]"
           focusId={focus.id ? `${focus.id}:${focus.n}` : null}
-          startId={me.id}
+          onPick={pick}
           onBackground={() => setFocus(f => ({ id: null, n: f.n }))}
-          markers={g.members.filter(m => map.anchors[m.id]).map(m => ({
-            id: m.id, left: map.anchors[m.id].left, top: map.anchors[m.id].top,
-            render: () => (
-              <button type="button" onClick={() => pick(m.id)}
-                className="flex items-center gap-1.5 whitespace-nowrap rounded-full border-2 bg-white py-1 pl-1 pr-2.5 text-xs font-extrabold text-[#2B2E1C] shadow sm:text-[13px]"
-                style={{ borderColor: colors[m.id] }}>
-                <span className="grid h-5 w-5 place-items-center rounded-full text-[11px] text-white" style={{ background: colors[m.id] }}>{m.username[0]?.toUpperCase()}</span>
-                {m.username}
-              </button>
-            ),
-          }))}
         >
           <div className="pointer-events-none absolute left-3 top-3 rounded-2xl bg-white px-3.5 py-2 text-sm font-extrabold text-[#2B2E1C] shadow sm:left-4 sm:top-4 sm:px-4 sm:py-2.5 sm:text-[15px]">
             {g.members.length} {g.members.length === 1 ? 'član' : g.members.length < 5 ? 'člana' : 'članova'} u grupi
@@ -122,7 +96,7 @@ export function Grupa() {
             {sel ? (<><strong className="text-[#2B2E1C]">{sel.username} · {HOUSE[sel.houseLevel].name}</strong><br />{sel.parcels} {sel.parcels === 1 ? 'parcela' : 'parcele'} · {formatMinutes(sel.seasonMin)} u sezoni{sel.trophies.length ? ` · ${sel.trophies.map(t => TROPHY[t.kind]).join(', ')}` : ''}</>)
               : (<><strong className="text-[#2B2E1C]">Prevuci mapu ili zumiraj</strong><br />Klikni na ime da vidiš nečiji posed</>)}
           </div>
-        </PanZoomMap>
+        </GroupMap>
 
         <aside className="flex flex-[1_1_320px] flex-col gap-4">
           <Card label={`Sezona · ${season.label}`} right={<span className="text-[13px] font-bold text-accent-text">još {daysLeftInSeason(new Date())} dana</span>}>

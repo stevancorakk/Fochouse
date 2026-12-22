@@ -47,6 +47,8 @@ export interface MemberInfo {
   houseLevel: HouseLevel
   seasonMin: number
   lit: boolean
+  /** upravo je u fokus sesiji */
+  studying: boolean
   parcels: number
   points: number
   trophies: Trophy[]

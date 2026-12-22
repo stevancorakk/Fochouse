@@ -173,12 +173,13 @@ export class LocalBackend implements Backend {
     const s = this.w.sessions.find(x => x.id === id && x.userId === u.id)
     if (!s || s.endedAt) throw new GameError('Sesija ne postoji ili je već završena.')
     const now = Date.now()
-    const elapsed = Math.floor((now - Date.parse(s.start)) / 60000)
+    const elapsedSec = Math.floor((now - Date.parse(s.start)) / 1000)
     const today = belgradeDay(now)
     const sDay = belgradeDay(s.start)
     const usedToday = this.w.sessions.filter(x => x.userId === u.id && x.endedAt && belgradeDay(x.start) === sDay).reduce((a, x) => a + x.minutes, 0)
-    const minutes = Math.max(0, Math.min(s.planned, elapsed, MAX_SESSION_MIN, DAILY_CAP_MIN - usedToday))
-    const done = completed && elapsed >= s.planned
+    // 90 s tolerancije za kašnjenje (isto kao na serveru)
+    const done = completed && elapsedSec >= s.planned * 60 - 90
+    const minutes = Math.max(0, Math.min(s.planned, done ? s.planned : Math.floor(elapsedSec / 60), MAX_SESSION_MIN, DAILY_CAP_MIN - usedToday))
     const b = this.bonuses(u.id)
     const streak = currentStreak(this.litDays(u.id), today, b.legends.includes('golubac'))
     const reward = sessionReward(minutes, done, s.strict, streak, b)
@@ -303,6 +304,8 @@ export class LocalBackend implements Backend {
           id: m.id, username: m.username, houseLevel: m.houseLevel,
           seasonMin: ss.filter(s => { const d = belgradeDay(s.start); return d >= start && d < end }).reduce((a, s) => a + s.minutes, 0),
           lit: ss.some(s => s.completed && s.minutes >= LIGHTS_MIN && belgradeDay(s.start) === today),
+          // u demou Luka "uči" da bi se videlo kako izgleda
+          studying: m.id === 'bot-luka' || this.w.sessions.some(s => s.userId === m.id && !s.endedAt && Date.now() - Date.parse(s.start) < (s.planned + 5) * 60000),
           parcels: ps.length,
           points: estatePoints(ps, m.decor, m.trophies.length),
           trophies: m.trophies,
