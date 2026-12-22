@@ -14,7 +14,7 @@ export function useGroupColors(g: GroupInfo | null, meId: string) {
 }
 
 /** Mapa grupe: svetla gore kod onih koji su danas učili ili upravo uče */
-export function GroupMap({ g, meId, myDecor, colors, focusId, onPick, onBackground, className, children }: {
+export function GroupMap({ g, meId, myDecor, colors, focusId, onPick, onBackground, className, children, targets = [], onTarget }: {
   g: GroupInfo
   meId: string
   myDecor: DecorKind[]
@@ -24,6 +24,9 @@ export function GroupMap({ g, meId, myDecor, colors, focusId, onPick, onBackgrou
   onBackground?: () => void
   className: string
   children?: ReactNode
+  /** tuđe parcele koje možeš da osvojiš */
+  targets?: { x: number; y: number }[]
+  onTarget?: (c: { x: number; y: number }) => void
 }) {
   const map = useMemo(() => worldSvg({
     label: `Mapa grupe ${g.name}`,
@@ -39,7 +42,18 @@ export function GroupMap({ g, meId, myDecor, colors, focusId, onPick, onBackgrou
       focusId={focusId}
       startId={meId}
       onBackground={onBackground}
-      markers={g.members.filter(m => map.anchors[m.id]).map(m => ({
+      markers={[...targets.map(c => {
+        const cell = map.cells.find(h => h.x === c.x && h.y === c.y)
+        return cell && {
+          id: `t:${c.x},${c.y}`, left: cell.left, top: cell.top,
+          render: () => (
+            <button type="button" onClick={() => onTarget?.(c)} aria-label="Osvoji ovu parcelu"
+              className="grid h-8 w-8 -translate-y-1 place-items-center rounded-full border-2 border-white bg-[#D92D20] text-white shadow-lg hover:scale-110">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><path d="M14.5 17.5 3 6V3h3l11.5 11.5M13 19l6-6M16 16l4 4M19 21l2-2" /></svg>
+            </button>
+          ),
+        }
+      }).filter(x => !!x), ...g.members.filter(m => map.anchors[m.id]).map(m => ({
         id: m.id, left: map.anchors[m.id].left, top: map.anchors[m.id].top,
         render: () => (
           <button type="button" onClick={() => onPick?.(m.id)}
@@ -50,7 +64,7 @@ export function GroupMap({ g, meId, myDecor, colors, focusId, onPick, onBackgrou
             {m.studying && <span className="ml-0.5 inline-flex items-center gap-1 rounded-full bg-[#FFE27A] px-1.5 text-[10px] text-[#5A4500]"><span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#E8A300]" />uči</span>}
           </button>
         ),
-      }))}
+      }))]}
     >
       {children}
     </PanZoomMap>

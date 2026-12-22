@@ -5,13 +5,14 @@ import {
   BUILDINGS, DECOR, HOUSE, LEGENDS, LEGEND_ORDER, canAfford, canBuyCell, formatCost, isLegend, parcelCost,
   type BuildingKind, type DecorKind, type HouseLevel, type LegendKind,
 } from '../game/rules'
-import { houseSvg, legendSvg, worldSvg } from '../game/iso'
+import { buildingSvg, houseSvg, legendSvg, worldSvg } from '../game/iso'
 import type { Parcel } from '../game/types'
 import { CostBars, IsoArt, Modal, ResIcon, WalletGrid } from '../components/game'
 import { Card, PageTitle, ProgressBar } from '../components/ui'
 import { formatMinutes } from '../lib/dates'
 
 const LEGEND_ART: Record<LegendKind, string> = Object.fromEntries(LEGEND_ORDER.map(k => [k, legendSvg(k, 14).replace('width="100%"', 'height="100%"')])) as Record<LegendKind, string>
+const BUILDING_ART: Record<BuildingKind, string> = Object.fromEntries((Object.keys(BUILDINGS) as BuildingKind[]).map(k => [k, buildingSvg(k, 9).replace('width="100%"', 'height="100%"')])) as Record<BuildingKind, string>
 const LEVEL_ART = ([1, 2, 3, 4] as HouseLevel[]).map(l => houseSvg(l, true, 14))
 
 export function Posed() {
@@ -83,7 +84,7 @@ export function Posed() {
                     key={`${c.x},${c.y}`}
                     type="button"
                     onClick={() => (isBuy ? setBuy({ x: c.x, y: c.y }) : setBuildOn(p!))}
-                    className={`absolute -translate-x-1/2 -translate-y-1/2 rounded-full px-3 py-1.5 text-xs font-extrabold shadow ${isBuy ? 'h-11 w-11 bg-transparent' : 'bg-white text-[#2B2E1C] hover:bg-lime'}`}
+                    className={`absolute -translate-x-1/2 -translate-y-1/2 rounded-full px-3 py-1.5 text-xs font-extrabold shadow ${isBuy ? 'z-0 h-11 w-11 bg-transparent' : 'z-10 bg-white text-[#2B2E1C] hover:bg-lime'}`}
                     style={{ left: `${c.left}%`, top: `${c.top}%` }}
                     aria-label={isBuy ? `Kupi parcelu ${c.x}, ${c.y}` : 'Sagradi nešto na ovoj parceli'}
                   >
@@ -145,7 +146,7 @@ export function Posed() {
                 const have = profile.decor.includes(k)
                 return (
                   <li key={k} className="flex min-h-[48px] items-center gap-3">
-                    <span className="flex-1 text-[15px] font-semibold">{DECOR[k].name}</span>
+                    <span className="flex-1 text-[15px] font-semibold">{DECOR[k].name}<span className="block text-[13px] font-normal text-muted">{DECOR[k].effect}</span></span>
                     <span className="text-sm text-muted">{formatCost(DECOR[k].cost)}</span>
                     {have ? <span className="w-20 text-right text-[13px] font-bold text-ok-fg">postavljeno</span> : (
                       <button type="button" className="btn-primary min-h-[40px] w-20 px-0 text-sm" disabled={busy || !canAfford(profile.wallet, DECOR[k].cost)}
@@ -202,8 +203,9 @@ export function Posed() {
           <li className="flex items-center gap-2"><ResIcon r="drvo" />25 min završene sesije = 5 drva</li>
           <li className="flex items-center gap-2"><ResIcon r="cigle" />50 min = 10 drva + 5 cigli</li>
           <li className="flex items-center gap-2"><ResIcon r="staklo" />90 min i više = 15 drva + 10 cigli + 2 stakla</li>
+          <li>Građevine i ukrasi proizvode po minutu, i kad prekineš (iste se računaju najviše 3 puta)</li>
           <li>Strogi režim ×1.5 · niz dana do +20%</li>
-          <li>Prekinuta sesija daje samo struju</li>
+          <li>Osvajanje: tuđa parcela do 2 polja od tvog poseda, za struju. Ko je danas učio, ne može da bude napadnut</li>
         </ul>
       </details>
 
@@ -224,15 +226,21 @@ export function Posed() {
       {buildOn && (
         <Modal title="Šta da sagradiš?" onClose={() => setBuildOn(null)}>
           <ul className="flex flex-col gap-2">
-            {(Object.keys(BUILDINGS) as BuildingKind[]).map(k => (
-              <li key={k} className="flex items-center gap-3 rounded-2xl border border-line p-3">
-                <div className="flex-1">
-                  <div className="font-extrabold">{BUILDINGS[k].name}</div>
-                  <div className="text-[13px] text-muted">{BUILDINGS[k].effect}</div>
-                </div>
-                <span className="text-sm font-bold">{formatCost(BUILDINGS[k].cost)}</span>
-                <button type="button" className="btn-primary min-h-[40px] px-4 text-sm" disabled={busy || !canAfford(profile.wallet, BUILDINGS[k].cost)}
-                  onClick={async () => { if (await run(() => backend.build(buildOn.id, k), `${BUILDINGS[k].name} je sagrađena.`)) setBuildOn(null) }}>Sagradi</button>
+            {([['Osnovne', false], ['Beogradske građevine', true]] as const).map(([title, city]) => (
+              <li key={title} className="flex flex-col gap-2">
+                <h3 className="lbl mt-2">{title}</h3>
+                {(Object.keys(BUILDINGS) as BuildingKind[]).filter(k => !!BUILDINGS[k].city === city).map(k => (
+                  <div key={k} className="flex flex-wrap items-center gap-3 rounded-2xl border border-line p-3">
+                    <IsoArt svg={BUILDING_ART[k]} className="h-16 w-14 flex-none [&>div]:h-full [&_svg]:mx-auto" />
+                    <div className="min-w-[140px] flex-1">
+                      <div className="font-extrabold">{BUILDINGS[k].name}</div>
+                      <div className="text-[13px] text-muted">{BUILDINGS[k].effect}</div>
+                      <div className="mt-0.5 text-[13px] font-bold">{formatCost(BUILDINGS[k].cost)}</div>
+                    </div>
+                    <button type="button" className="btn-primary min-h-[40px] px-4 text-sm" disabled={busy || !canAfford(profile.wallet, BUILDINGS[k].cost)}
+                      onClick={async () => { if (await run(() => backend.build(buildOn.id, k), `${BUILDINGS[k].name} je sagrađena.`)) setBuildOn(null) }}>Sagradi</button>
+                  </div>
+                ))}
               </li>
             ))}
             {d.legends.filter(l => l.unlocked && !parcels.some(p => p.building === l.kind)).map(l => (

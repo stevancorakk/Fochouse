@@ -74,7 +74,7 @@ export function IsoArt({ svg, className = '', children }: { svg: string; classNa
 export function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   return (
     <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4" role="dialog" aria-modal="true" aria-label={title} onClick={onClose}>
-      <div className="w-full max-w-lg rounded-[24px] bg-surface p-6 shadow-xl" onClick={e => e.stopPropagation()}>
+      <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto overscroll-contain rounded-[24px] bg-surface p-5 shadow-xl sm:p-6" onClick={e => e.stopPropagation()}>
         <div className="mb-4 flex items-center justify-between gap-3">
           <h2 className="text-xl font-extrabold">{title}</h2>
           <button type="button" onClick={onClose} aria-label="Zatvori" className="grid h-10 w-10 place-items-center rounded-xl text-muted hover:bg-ground">

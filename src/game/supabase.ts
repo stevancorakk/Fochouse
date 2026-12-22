@@ -101,13 +101,17 @@ export class SupabaseBackend implements Backend {
   }
   async upgradeHouse() { await this.rpc('upgrade_house') }
   async buyParcel(x: number, y: number) { await this.rpc('buy_parcel', { p_x: x, p_y: y }) }
+  async conquer(x: number, y: number) { await this.rpc('conquer', { p_x: x, p_y: y }) }
   async build(parcelId: string, kind: BuildingKind) { await this.rpc('build', { p_parcel: parcelId, p_kind: kind }) }
   async placeLegend(parcelId: string, kind: LegendKind) { await this.rpc('place_legend', { p_parcel: parcelId, p_kind: kind }) }
   async buyDecor(kind: DecorKind) { await this.rpc('buy_decor', { p_kind: kind }) }
   async createGroup(name: string) { await this.rpc('create_group', { p_name: name }) }
   async joinGroup(code: string) { await this.rpc('join_group', { p_code: code }) }
   async leaveGroup() { await this.rpc('leave_group') }
-  async group(): Promise<GroupInfo | null> { return (await this.rpc<GroupInfo | null>('group_overview')) ?? null }
+  async group(): Promise<GroupInfo | null> {
+    const g = await this.rpc<GroupInfo | null>('group_overview')
+    return g ? { ...g, events: g.events ?? [] } : null
+  }
   async claimSeasonRewards() { await this.rpc('claim_season_rewards') }
 
   async loadUserData() {

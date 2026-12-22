@@ -107,4 +107,47 @@ describe('schema.sql', () => {
     expect(mine.n).toBe(2)
     await db.exec('reset role')
   })
+
+  it('osvajanje: cena, nadoknada, štit i zabrane', async () => {
+    const D = '00000000-0000-0000-0000-00000000000d', E = '00000000-0000-0000-0000-00000000000e'
+    await db.query(`insert into auth.users values ($1, '{"username":"napadac"}'), ($2, '{"username":"zrtva"}')`, [D, E])
+    await as(D)
+    const c = await one<{ c: string }>(`select public.create_group('Rat') c`)
+    await as(E)
+    await db.query('select public.join_group($1)', [c.c])
+    await db.query(`update public.profiles set house_level = 4, struja = 5000 where id in ($1, $2)`, [D, E])
+    const h = await one<{ x: number; y: number }>(`select x, y from public.parcels where owner_id = $1`, [E])
+    await db.query(`insert into public.parcels (owner_id, x, y, building) values ($1, $2, $3, 'blok45'), ($1, $2, $4, null), ($5, $6, $3, null)`,
+      [E, h.x + 1, h.y, h.y + 1, D, h.x + 3])
+    await as(D)
+    await expect(db.query('select public.conquer($1, $2)', [h.x, h.y])).rejects.toThrow(/Kuća/)
+    await db.query('select public.conquer($1, $2)', [h.x + 1, h.y])
+    const p = await one<{ owner_id: string; building: string | null }>('select owner_id, building from public.parcels where x = $1 and y = $2', [h.x + 1, h.y])
+    expect(p).toEqual({ owner_id: D, building: null })
+    const d = await one<{ struja: number }>('select struja from public.profiles where id = $1', [D])
+    expect(d.struja).toBe(5000 - 1000)
+    const e = await one<{ cigle: number; staklo: number }>('select cigle, staklo from public.profiles where id = $1', [E])
+    expect(e).toEqual({ cigle: 100, staklo: 7 })
+    // žrtva danas uči → štit
+    await as(E)
+    const s = await one<{ r: { id: string } }>(`select public.start_session(30, false, '') r`)
+    await as(D)
+    await expect(db.query('select public.conquer($1, $2)', [h.x + 1, h.y + 1])).rejects.toThrow(/štite/)
+    await as(E)
+    await db.query('select public.finish_session($1, false)', [s.r.id])
+    await as(D)
+    await db.query('select public.conquer($1, $2)', [h.x + 1, h.y + 1])
+    const ov = await one<{ g: { events: { attacker: string; victim: string }[] } }>('select public.group_overview() g')
+    expect(ov.g.events).toHaveLength(2)
+    expect(ov.g.events[0]).toMatchObject({ attacker: 'napadac', victim: 'zrtva' })
+  })
+
+  it('zarada sa građevinama ista kao u aplikaciji', async () => {
+    const F = '00000000-0000-0000-0000-00000000000f'
+    await db.query(`insert into auth.users values ($1, '{"username":"graditelj"}')`, [F])
+    await db.query(`insert into public.parcels (owner_id, x, y, building) values ($1, 1, 0, 'gardos'), ($1, 2, 0, 'hotel'), ($1, 3, 0, 'blok45'), ($1, 4, 0, 'immo')`, [F])
+    await db.query(`update public.profiles set decor = '{lampa,bunar}' where id = $1`, [F])
+    const r = await one<{ r: Record<string, number> }>('select public.session_reward(60, false, false, 0, $1) r', [F])
+    expect(r.r).toEqual({ struja: 72, drvo: 0, cigle: 6, staklo: 2 })
+  })
 })

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  bestStreak, canBuyCell, placeEstate, currentStreak, parcelCost, seasonOf, seasonRange, prevSeason, sessionReward, spawnCell,
+  bestStreak, canBuyCell, canConquer, conquerCost, refundOf, placeEstate, currentStreak, parcelCost, seasonOf, seasonRange, prevSeason, sessionReward, spawnCell,
   legendProgress, estatePoints,
 } from './rules'
 
@@ -21,12 +21,16 @@ describe('zarada', () => {
     expect(sessionReward(50, true, true, 0)).toEqual({ struja: 75, drvo: 15, cigle: 8, staklo: 0 })
     expect(sessionReward(100, true, false, 30).struja).toBe(120)
   })
-  it('solarne farme se ne slažu preko dve', () => {
-    const r = sessionReward(100, true, false, 0, { gardens: 0, solars: 5, libraries: 0, legends: [] })
-    expect(r.struja).toBe(120)
+  it('solarne farme se ne slažu preko tri', () => {
+    const r = sessionReward(100, true, false, 0, { counts: { solar: 5 }, decor: [], legends: [] })
+    expect(r.struja).toBe(160)
   })
   it('bašta dodaje drvo', () => {
-    expect(sessionReward(50, true, false, 0, { gardens: 1, solars: 0, libraries: 0, legends: [] }).drvo).toBe(12)
+    expect(sessionReward(50, true, false, 0, { counts: { garden: 1 }, decor: [], legends: [] }).drvo).toBe(15)
+  })
+  it('građevine rade po minutu i kad prekineš', () => {
+    const b = { counts: { gardos: 1, hotel: 1, blok45: 1, immo: 1 }, decor: ['lampa', 'bunar'] as ('lampa' | 'bunar')[], legends: [] }
+    expect(sessionReward(60, false, false, 0, b)).toEqual({ struja: 72, drvo: 0, cigle: 6, staklo: 2 })
   })
 })
 
@@ -83,6 +87,17 @@ describe('legende i poeni', () => {
     expect(legendProgress(6000, 0, 0)[0].unlocked).toBe(true)
     expect(legendProgress(5999, 0, 0)[0].unlocked).toBe(false)
     expect(legendProgress(0, 0, 2)[3].unlocked).toBe(true)
+  })
+  it('osvajanje: cena, domet i štit', () => {
+    expect(conquerCost(true, 4, false)).toBe(1100)
+    expect(conquerCost(false, 4, true)).toBe(640)
+    const mine = [{ x: 0, y: 0 }, { x: 1, y: 0 }]
+    expect(canConquer({ x: 3, y: 1, building: 'garden' }, false, mine, 4)).toBe(true)
+    expect(canConquer({ x: 4, y: 0, building: 'garden' }, false, mine, 4)).toBe(false)
+    expect(canConquer({ x: 3, y: 1, building: 'garden' }, true, mine, 4)).toBe(false)
+    expect(canConquer({ x: 3, y: 1, building: 'house' }, false, mine, 4)).toBe(false)
+    expect(canConquer({ x: 3, y: 1, building: 'avala' }, false, mine, 4)).toBe(false)
+    expect(refundOf('blok45')).toEqual({ cigle: 100, staklo: 7 })
   })
   it('poeni poseda', () => {
     expect(estatePoints([{ building: 'house' }, { building: 'pool' }, { building: 'avala' }], ['lampa'], 1)).toBe(9)

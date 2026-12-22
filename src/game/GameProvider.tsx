@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { backend } from './backend'
 import {
   LIGHTS_MIN, belgradeDay, bestStreak, currentStreak, isLegend, legendProgress,
-  type Bonuses, type LegendKind, type LegendProgress,
+  bonusesOf, type Bonuses, type LegendKind, type LegendProgress,
 } from './rules'
 import { GameError, type GroupInfo, type MyState } from './types'
 
@@ -77,12 +77,7 @@ function useGameValue() {
     const today = belgradeDay(Date.now())
     const litDays = new Set(sessions.filter(s => s.completed && s.minutes >= LIGHTS_MIN).map(s => belgradeDay(s.start)))
     const placed = (state?.parcels ?? []).map(p => p.building).filter(isLegend) as LegendKind[]
-    const bonuses: Bonuses = {
-      gardens: (state?.parcels ?? []).filter(p => p.building === 'garden').length,
-      solars: (state?.parcels ?? []).filter(p => p.building === 'solar').length,
-      libraries: (state?.parcels ?? []).filter(p => p.building === 'library').length,
-      legends: placed,
-    }
+    const bonuses: Bonuses = bonusesOf(state?.parcels ?? [], state?.profile.decor ?? [])
     const best = bestStreak(litDays)
     const legends: LegendProgress[] = state ? legendProgress(state.profile.totalMin, best, state.profile.championCount) : []
     const todayMin = sessions.filter(s => belgradeDay(s.start) === today).reduce((a, s) => a + s.minutes, 0)

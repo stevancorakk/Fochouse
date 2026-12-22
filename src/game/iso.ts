@@ -243,6 +243,119 @@ function forest(s: Scene, seed: number) {
   })
 }
 
+// ---------- Beogradske građevine ----------
+function cyl(s: Scene, x: number, y: number, z: number, r: number, h: number, col: string) {
+  const [X0, Y0] = s.P(x, y, z), [X1, Y1] = s.P(x, y, z + h)
+  s.P(x - r, y - r, z); s.P(x + r, y + r, z + h)
+  const rx = r * s.u * 1.2247, ry = r * s.u * 0.7071
+  s.raw(`<ellipse cx="${X0.toFixed(1)}" cy="${Y0.toFixed(1)}" rx="${rx.toFixed(1)}" ry="${ry.toFixed(1)}" fill="${shade(col, 0.7)}"/>`)
+  s.raw(`<rect x="${(X0 - rx).toFixed(1)}" y="${Y1.toFixed(1)}" width="${(2 * rx).toFixed(1)}" height="${(Y0 - Y1).toFixed(1)}" fill="${shade(col, 0.8)}"/>`)
+  s.raw(`<rect x="${X0.toFixed(1)}" y="${Y1.toFixed(1)}" width="${rx.toFixed(1)}" height="${(Y0 - Y1).toFixed(1)}" fill="${shade(col, 0.68)}"/>`)
+  s.raw(`<ellipse cx="${X1.toFixed(1)}" cy="${Y1.toFixed(1)}" rx="${rx.toFixed(1)}" ry="${ry.toFixed(1)}" fill="${col}" stroke="${shade(col, 0.75)}" stroke-width="1"/>`)
+}
+
+/** Jedna zgrada Bloka 45: narandžasti zidovi od cigle i beli pojasevi terasa */
+function blokTower(s: Scene, x: number, y: number, w: number, d: number, h: number) {
+  s.box(x, y, 0, w, d, h, '#E0D9CC', '#E07B45', '#C2602F')
+  for (let z = 0.45; z < h - 0.3; z += 0.55) {
+    s.winL(y + d + 0.01, x + 0.12, x + w - 0.12, z, z + 0.24, '#F2EEE6')
+    for (let k = 0; k < 3; k++) s.winL(y + d + 0.02, x + 0.25 + k * (w - 0.4) / 3, x + 0.25 + k * (w - 0.4) / 3 + 0.3, z + 0.05, z + 0.19, '#5A6C8A')
+    s.winR(x + w + 0.01, y + 0.55, y + 0.8, z + 0.04, z + 0.2, '#5A6C8A')
+  }
+  s.box(x + 0.4, y + 0.4, h, w - 0.8, d - 0.8, 0.5, '#D8D1C2')
+}
+function blok45(s: Scene) {
+  blokTower(s, 0.5, 3.4, 1.7, 2.0, 8.6)
+  blokTower(s, 3.6, 0.5, 1.7, 2.0, 9.4)
+  s.tree(1.0, 1.2, 0, 0.9); s.tree(5.0, 5.0, 0, 0.8, TREES[1]); s.bush(3.0, 3.2, 0)
+}
+
+function genexTower(s: Scene, x: number, w: number, h: number) {
+  const y = 2.0, d = 1.6
+  s.box(x, y, 0, w, d, h, '#B3AFA6', '#A19C92', '#86817A')
+  for (let z = 0.4; z < h - 0.3; z += 0.42) s.winL(y + d + 0.01, x + 0.15, x + w - 0.15, z, z + 0.16, '#6E7480')
+  for (let k = 0; k < 3; k++) s.winR(x + w + 0.01, y + 0.2 + k * 0.5, y + 0.32 + k * 0.5, 0.2, h - 0.2, '#77736B')
+}
+function genex(s: Scene) {
+  genexTower(s, 0.5, 1.5, 10.5)
+  // most između kula
+  s.box(2.0, 2.3, 8.0, 2.0, 1.0, 1.1, '#B3AFA6', '#A19C92', '#86817A')
+  s.winL(3.31, 2.1, 3.9, 8.3, 8.75, '#6E7480')
+  genexTower(s, 4.0, 1.5, 9.2)
+  // okrugli restoran na vrhu
+  s.box(4.55, 2.6, 9.2, 0.4, 0.4, 1.4, '#9E998F')
+  cyl(s, 4.75, 2.8, 10.6, 0.75, 0.55, '#C7C2B7')
+  s.box(4.72, 2.77, 11.15, 0.06, 0.06, 1.3, '#8A8F99', undefined, undefined, false)
+  s.circle(4.75, 2.8, 12.5, 0.1, '#E5484D')
+  s.tree(0.8, 4.9, 0, 0.9); s.tree(5.0, 5.0, 0, 0.8, TREES[2])
+}
+
+function immo(s: Scene) {
+  const P = s.P.bind(s)
+  s.poly([P(0.4, 4.7, 0.01), P(5.6, 4.7, 0.01), P(5.6, 5.7, 0.01), P(0.4, 5.7, 0.01)], '#D9D6CF', false)
+  s.box(0.5, 1.2, 0, 3.8, 3.4, 1.8, '#E9E7E2', '#DCD9D2', '#C4C0B8')
+  const cols = ['#E63946', '#F5B700', '#E63946', '#F5B700']
+  cols.forEach((c, i) => {
+    const x0 = 0.8 + i * 0.85
+    s.winL(4.61, x0, x0 + 0.5, 0, 1.25, c)
+    s.winL(4.62, x0 + 0.1, x0 + 0.4, 0.35, 1.05, '#FFFFFF')
+  })
+  // natpis (traka u bojama, bez logoa)
+  s.winL(4.62, 0.6, 3.0, 1.35, 1.7, '#E8412C')
+  s.winL(4.63, 3.0, 4.2, 1.35, 1.7, '#F5B700')
+  // stakleni ulaz
+  s.box(4.3, 1.0, 0, 1.3, 3.7, 2.3, '#BFE4F2', '#9FD3E8', '#7DBAD3')
+  for (let k = 1; k < 4; k++) s.winL(4.71, 4.3 + k * 0.32, 4.33 + k * 0.32, 0, 2.3, '#6B8FA3')
+  s.box(4.2, 0.9, 2.3, 1.5, 3.9, 0.12, '#8A9BA6')
+  // igralište
+  s.box(0.8, 5.0, 0, 0.5, 0.5, 0.6, '#3FA7F5'); s.box(1.6, 5.05, 0, 0.6, 0.35, 0.3, '#7ED957')
+  s.box(2.6, 5.0, 0, 0.12, 0.12, 0.9, '#E63946', undefined, undefined, false); s.box(3.4, 5.0, 0, 0.12, 0.12, 0.9, '#E63946', undefined, undefined, false)
+  s.box(2.6, 5.0, 0.9, 0.92, 0.12, 0.1, '#E63946', undefined, undefined, false)
+}
+
+function gardos(s: Scene) {
+  const P = s.P.bind(s)
+  // kameni zidovi tvrđave
+  s.box(0.4, 0.4, 0, 5.2, 0.4, 0.8, '#D6CDBC')
+  s.box(0.4, 0.4, 0, 0.4, 5.2, 0.8, '#D6CDBC')
+  s.poly([P(1.4, 1.4, 0.02), P(4.6, 1.4, 0.02), P(4.6, 4.6, 0.02), P(1.4, 4.6, 0.02)], '#E4DCCB', false)
+  // kula od cigle sa belim uglovima
+  const x = 2.2, y = 2.2, w = 1.6, h = 5.4
+  s.box(x, y, 0, w, w, 1.0, '#F1EBDF', '#E6DFD0', '#CFC6B4')
+  s.box(x, y, 1.0, w, w, h - 1.0, '#D17A48', '#C96B3B', '#A9552C')
+  for (const [a, b] of [[x + w - 0.15, y + w - 0.15], [x + w - 0.15, y], [x, y + w - 0.15]]) s.box(a, b, 1.0, 0.15, 0.15, h - 1.0, '#F1EBDF')
+  for (const z of [2.0, 3.4]) { s.winL(y + w + 0.01, x + 0.55, x + 1.05, z, z + 0.7, '#2F3440'); s.winR(x + w + 0.01, y + 0.55, y + 1.05, z, z + 0.7, '#2F3440') }
+  s.box(x - 0.2, y - 0.2, h, w + 0.4, w + 0.4, 0.25, '#F1EBDF')
+  s.box(x + 0.2, y + 0.2, h + 0.25, w - 0.4, w - 0.4, 1.1, '#D17A48', '#C96B3B', '#A9552C')
+  s.winL(y + w - 0.19, x + 0.5, x + 1.1, h + 0.45, h + 1.05, '#2F3440')
+  cone(s, x + w / 2, y + w / 2, h + 1.35, 0.75, 2.2, '#2E2E36')
+  s.box(x + 0.15, y + 0.15, h + 1.35, w - 0.3, w - 0.3, 0.06, '#2E2E36')
+  s.tree(4.9, 5.0, 0, 0.9); s.bush(1.6, 5.1, 0)
+}
+
+function hotel(s: Scene, u: number) {
+  // zadnje, više krilo
+  s.box(3.6, 0.9, 0, 2.0, 1.2, 3.6, '#E6E3DB', '#DAD6CC', '#BFBAAE')
+  for (let z = 0.5; z < 3.4; z += 0.55) s.winR(5.61, 1.0, 2.0, z, z + 0.26, '#51607A')
+  // dugačka glavna zgrada
+  const x = 0.4, y = 2.1, w = 5.2, d = 2.2, h = 2.8
+  s.box(x, y, 0, w, d, h, '#EFEDE7', '#E3E0D8', '#C9C5BA')
+  for (let z = 0.45; z < h - 0.2; z += 0.55) {
+    s.winL(y + d + 0.01, x + 0.15, x + w - 0.15, z, z + 0.28, '#51607A')
+    s.winR(x + w + 0.01, y + 0.15, y + d - 0.15, z, z + 0.28, '#51607A')
+  }
+  s.box(x, y + d, 0, w, 0.5, 0.35, '#D9D5CB')
+  // natpis JUGOSLAVIJA na krovu
+  const bx0 = 0.9, bx1 = 5.1, by = 3.1, z0 = h + 0.25, z1 = h + 0.95
+  s.box(bx0 + 0.3, by - 0.05, h, 0.08, 0.08, 0.3, '#8A8F99', undefined, undefined, false)
+  s.box(bx1 - 0.4, by - 0.05, h, 0.08, 0.08, 0.3, '#8A8F99', undefined, undefined, false)
+  s.box(bx0, by - 0.12, z0, bx1 - bx0, 0.12, z1 - z0, '#FFFFFF', '#FFFFFF', '#D9DEE8')
+  const [X, Y] = s.P(bx0 + 0.15, by, z0 + 0.14)
+  const len = (bx1 - bx0 - 0.3) * u
+  s.raw(`<text transform="matrix(${C.toFixed(4)} ${S.toFixed(4)} 0 1 ${X.toFixed(1)} ${Y.toFixed(1)})" x="0" y="0" font-family="Inter, Arial, sans-serif" font-weight="900" font-size="${(0.52 * u).toFixed(1)}" fill="#1F4FBF" textLength="${len.toFixed(1)}" lengthAdjust="spacingAndGlyphs">JUGOSLAVIJA</text>`)
+  s.tree(0.6, 5.3, 0, 0.8); s.bush(5.3, 5.3, 0)
+}
+
 // ---------- Legende ----------
 function cone(s: Scene, x: number, y: number, z: number, r: number, h: number, col: string) {
   const [cx, cy] = s.P(x, y, z + h), L = s.P(x - r, y + r, z), R = s.P(x + r, y - r, z), F = s.P(x + r, y + r, z)
@@ -294,7 +407,6 @@ function legend(s: Scene, kind: LegendKind, golden: boolean) {
     }
     s.poly([P(4.2, 5.6, 0.01), P(6, 5.6, 0.01), P(6, 6, 0.01), P(4.2, 6, 0.01)], '#7FB7D8', false)
   }
-  void cone
 }
 
 function drawBuilding(s: Scene, b: ParcelBuilding, opts: { golden?: boolean }) {
@@ -304,6 +416,11 @@ function drawBuilding(s: Scene, b: ParcelBuilding, opts: { golden?: boolean }) {
     case 'solar': solar(s); break
     case 'tennis': tennis(s); break
     case 'library': library(s); break
+    case 'blok45': blok45(s); break
+    case 'genex': genex(s); break
+    case 'immo': immo(s); break
+    case 'gardos': gardos(s); break
+    case 'hotel': hotel(s, s.u); break
     case 'pobednik': case 'golubac': case 'hram': case 'avala': legend(s, b, !!opts.golden); break
     default: break
   }
@@ -343,6 +460,16 @@ export function legendSvg(kind: LegendKind, u = 22, golden = false): string {
   return s.svg('Legendarna građevina').svg
 }
 
+/** Jedna građevina na svojoj parceli (za prodavnicu) */
+export function buildingSvg(kind: ParcelBuilding, u = 14): string {
+  const s = new Scene(u, nextGid())
+  s.box(-0.3, -0.3, -1.0, 6.6, 6.6, 0.8, '#C98B57', '#B97E4C', '#9E6A3E')
+  s.box(-0.3, -0.3, -0.2, 6.6, 6.6, 0.2, '#E4D3B4', '#D3C09D', '#BCA883')
+  tile(s)
+  s.bz = TILE_Z; drawBuilding(s, kind, {})
+  return s.svg('Građevina', 4).svg
+}
+
 export interface MapCellHit { x: number; y: number; left: number; top: number }
 
 export interface WorldOptions {
@@ -358,32 +485,61 @@ export interface WorldOptions {
 
 const hashXY = (x: number, y: number) => Math.abs((x * 73856093) ^ (y * 19349663)) % 97
 
-/** Mapa (grupe ili jednog poseda). Vraća SVG i položaje ćelija u % za klikabilna dugmad. */
+/** Mapa (grupe ili jednog poseda): nepravilno ostrvo koje raste oko poseda. Vraća SVG i položaje ćelija u %. */
 export function worldSvg(o: WorldOptions): { svg: string; cells: MapCellHit[]; anchors: Record<string, { left: number; top: number }> } {
-  const margin = o.margin ?? 1
-  const xs = o.parcels.map(p => p.x), ys = o.parcels.map(p => p.y)
-  const minX = Math.min(...xs) - margin, maxX = Math.max(...xs) + margin
-  const minY = Math.min(...ys) - margin, maxY = Math.max(...ys) + margin
-  // kvadratna mapa: širi se ravnomerno
-  const span = Math.max(maxX - minX, maxY - minY)
-  const x0 = minX - Math.floor((span - (maxX - minX)) / 2), y0 = minY - Math.floor((span - (maxY - minY)) / 2)
-  const n = span + 1
+  const ring = o.margin ?? 1
+  const k = (x: number, y: number) => `${x},${y}`
+  const land = new Set<string>()
+  const seeds = [...o.parcels.map(p => ({ x: p.x, y: p.y })), ...(o.buyable ?? [])]
+  for (const p of seeds) {
+    for (let dx = -ring - 1; dx <= ring + 1; dx++) for (let dy = -ring - 1; dy <= ring + 1; dy++) {
+      const x = p.x + dx, y = p.y + dy, d = Math.max(Math.abs(dx), Math.abs(dy))
+      if (d <= ring || hashXY(x, y) % 5 < 3) land.add(k(x, y))
+    }
+  }
+  // zatrpaj male zalive da obala bude lepša
+  for (let pass = 0; pass < 2; pass++) {
+    const add: string[] = []
+    const all = [...land].map(c => c.split(',').map(Number))
+    for (const [x, y] of all) for (const [a, b] of [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]]) {
+      if (land.has(k(a, b))) continue
+      const n = [[a + 1, b], [a - 1, b], [a, b + 1], [a, b - 1]].filter(([c, d]) => land.has(k(c, d))).length
+      if (n >= 3) add.push(k(a, b))
+    }
+    add.forEach(c => land.add(c))
+  }
+  const water = new Set<string>()
+  for (const c of land) {
+    const [x, y] = c.split(',').map(Number)
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) if (!land.has(k(x + dx, y + dy))) water.add(k(x + dx, y + dy))
+  }
+  const cellsAll = [...land, ...water].map(c => c.split(',').map(Number))
+  const x0 = Math.min(...cellsAll.map(c => c[0])), y0 = Math.min(...cellsAll.map(c => c[1]))
   const s = new Scene(o.u ?? 13, nextGid())
-  const W = n * STEP + 0.6
-  s.box(-0.3, -0.3, -1.4, W, W, 1.2, '#C98B57', '#B97E4C', '#9E6A3E')
-  s.box(-0.3, -0.3, -0.2, W, W, 0.2, '#E4D3B4', '#D3C09D', '#BCA883')
-  const byCell = new Map(o.parcels.map(p => [`${p.x},${p.y}`, p]))
-  const buy = new Set((o.buyable ?? []).map(c => `${c.x},${c.y}`))
-  const order: [number, number][] = []
-  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) order.push([i, j])
-  order.sort((a, b) => a[0] + a[1] - (b[0] + b[1]))
+  const byCell = new Map(o.parcels.map(p => [k(p.x, p.y), p]))
+  const buy = new Set((o.buyable ?? []).map(c => k(c.x, c.y)))
+  const at = (gx: number, gy: number) => { s.bx = (gx - x0) * STEP; s.by = (gy - y0) * STEP; s.bz = 0 }
+
+  // voda
+  for (const c of water) {
+    const [gx, gy] = c.split(',').map(Number)
+    at(gx, gy)
+    const P = s.P.bind(s)
+    s.poly([P(-0.4, -0.4, -1), P(6.4, -0.4, -1), P(6.4, 6.4, -1), P(-0.4, 6.4, -1)], '#6EC6EE', false)
+    if (hashXY(gx, gy) % 3 === 0) {
+      const [a, b] = P(1.6, 2.4, -1), [c2, d] = P(3.4, 2.4, -1)
+      s.raw(`<path d="M${a.toFixed(1)} ${b.toFixed(1)} Q${((a + c2) / 2).toFixed(1)} ${(b - 0.5 * s.u).toFixed(1)} ${c2.toFixed(1)} ${d.toFixed(1)}" stroke="#B8E6FA" stroke-width="${Math.max(1, 0.12 * s.u).toFixed(1)}" fill="none" stroke-linecap="round"/>`)
+    }
+  }
+
+  const order = [...land].map(c => c.split(',').map(Number)).sort((a, b) => a[0] + a[1] - (b[0] + b[1]))
   const hitsRaw: { x: number; y: number; X: number; Y: number }[] = []
-  const anchorsRaw: Record<string, { X: number; Y: number; d: number }> = {}
-  for (const [i, j] of order) {
-    const gx = x0 + i, gy = y0 + j
-    s.bx = i * STEP; s.by = j * STEP; s.bz = 0
-    const p = byCell.get(`${gx},${gy}`)
-    const k = `${gx},${gy}`
+  const anchorsRaw: Record<string, { X: number; Y: number }> = {}
+  for (const [gx, gy] of order) {
+    at(gx, gy)
+    s.box(-0.4, -0.4, -1.0, STEP, STEP, 0.8, '#C98B57', '#B97E4C', '#9E6A3E')
+    s.box(-0.4, -0.4, -0.2, STEP, STEP, 0.2, '#E4D3B4', '#D3C09D', '#BCA883')
+    const p = byCell.get(k(gx, gy))
     if (p) {
       const own = o.owners[p.ownerId]
       tile(s, own?.color, !p.building)
@@ -393,10 +549,10 @@ export function worldSvg(o: WorldOptions): { svg: string; cells: MapCellHit[]; a
         drawHouse(s, own.level, own.lit)
         drawDecor(s, own.decor ?? [], own.trophies ?? [], own.lit, 'front')
         const [X, Y] = s.P(3, 3, own.level === 4 ? 6.2 : own.level === 3 ? 4.6 : 3.4)
-        anchorsRaw[p.ownerId] = { X, Y, d: 0 }
+        anchorsRaw[p.ownerId] = { X, Y }
       } else drawBuilding(s, p.building, { golden: p.golden })
       const [X, Y] = s.P(3, 3, 0.5); hitsRaw.push({ x: gx, y: gy, X, Y })
-    } else if (buy.has(k)) {
+    } else if (buy.has(k(gx, gy))) {
       const P = s.P.bind(s)
       const d = [P(0.2, 0.2, 0), P(5.8, 0.2, 0), P(5.8, 5.8, 0), P(0.2, 5.8, 0)].map(([a, b]) => `${a.toFixed(1)},${b.toFixed(1)}`).join(' ')
       s.raw(`<polygon points="${d}" fill="#F3EAD8" stroke="#B9A584" stroke-width="2" stroke-dasharray="7 6"/>`)
@@ -417,7 +573,7 @@ export function worldSvg(o: WorldOptions): { svg: string; cells: MapCellHit[]; a
   return {
     svg,
     cells: hitsRaw.map(h => ({ x: h.x, y: h.y, ...pct(h.X, h.Y) })),
-    anchors: Object.fromEntries(Object.entries(anchorsRaw).map(([k, v]) => [k, pct(v.X, v.Y)])),
+    anchors: Object.fromEntries(Object.entries(anchorsRaw).map(([id, v]) => [id, pct(v.X, v.Y)])),
   }
 }
 

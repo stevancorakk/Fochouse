@@ -5,11 +5,11 @@
  */
 import {
   BUILDINGS, DAILY_CAP_MIN, DECOR, HOUSE, LIGHTS_MIN, MAX_GROUP, MAX_SESSION_MIN,
-  add, belgradeDay, bestStreak, canAfford, canBuyCell, currentStreak, estatePoints, isLegend, legendProgress,
-  parcelCost, placeEstate, prevSeason, seasonOf, seasonRange, sessionReward, subtract,
-  type BuildingKind, type Bonuses, type DecorKind, type HouseLevel, type LegendKind, type TrophyKind,
+  add, belgradeDay, bestStreak, canAfford, canBuyCell, currentStreak, estatePoints, legendProgress,
+  canConquer, conquerCost, refundOf, parcelCost, placeEstate, prevSeason, seasonOf, seasonRange, sessionReward, subtract,
+  bonusesOf, type BuildingKind, type Bonuses, type DecorKind, type HouseLevel, type LegendKind, type TrophyKind,
 } from './rules'
-import { GameError, type Backend, type FinishResult, type GroupInfo, type MyState, type Parcel, type Profile, type SessionRec } from './types'
+import { GameError, type Backend, type FinishResult, type ConquestEvent, type GroupInfo, type MyState, type Parcel, type Profile, type SessionRec } from './types'
 
 interface UserRow extends Profile { passHash: string }
 interface SessionRow extends SessionRec { userId: string; endedAt?: string }
@@ -23,6 +23,7 @@ interface World {
   awards: string[]
   userData: Record<string, unknown>
   current: string | null
+  events?: (ConquestEvent & { groupId: string })[]
 }
 
 const KEY = 'fochouse-demo-world-v1'
@@ -43,7 +44,7 @@ function seedWorld(): World {
   const bots: { name: string; level: HouseLevel; perDay: number; lit: boolean; at: [number, number]; extra: [number, number, Parcel['building']][]; decor: DecorKind[] }[] = [
     { name: 'Ana', level: 4, perDay: 150, lit: true, at: [0, 0], extra: [[1, 0, 'pool'], [0, 1, 'garden'], [1, 1, 'solar']], decor: ['lampa', 'bunar'] },
     { name: 'Luka', level: 4, perDay: 120, lit: true, at: [4, -1], extra: [[5, -1, 'tennis']], decor: ['lampa'] },
-    { name: 'Jovana', level: 2, perDay: 55, lit: false, at: [-4, 2], extra: [], decor: [] },
+    { name: 'Jovana', level: 4, perDay: 55, lit: false, at: [-4, 2], extra: [[-3, 2, 'garden'], [-4, 3, 'blok45']], decor: [] },
     { name: 'Stefan', level: 1, perDay: 25, lit: false, at: [1, 5], extra: [], decor: [] },
   ]
   const now = Date.now()
@@ -96,13 +97,7 @@ export class LocalBackend implements Backend {
     return new Set(this.w.sessions.filter(s => s.userId === userId && s.completed && s.minutes >= LIGHTS_MIN).map(s => belgradeDay(s.start)))
   }
   private bonuses(userId: string): Bonuses {
-    const ps = this.mine(userId)
-    return {
-      gardens: ps.filter(p => p.building === 'garden').length,
-      solars: ps.filter(p => p.building === 'solar').length,
-      libraries: ps.filter(p => p.building === 'library').length,
-      legends: ps.map(p => p.building).filter(isLegend),
-    }
+    return bonusesOf(this.mine(userId), this.w.users[userId]?.decor ?? [])
   }
   private others(u: UserRow) {
     if (!u.groupId) return []
@@ -249,6 +244,33 @@ export class LocalBackend implements Backend {
     this.save()
   }
 
+  private protectedToday(userId: string): boolean {
+    const today = belgradeDay(Date.now())
+    return this.w.sessions.some(s => s.userId === userId && (
+      (s.completed && s.minutes >= LIGHTS_MIN && belgradeDay(s.start) === today) ||
+      (!s.endedAt && s.minutes < 0 && Date.now() - Date.parse(s.start) < (s.planned + 5) * 60000)))
+  }
+
+  async conquer(x: number, y: number) {
+    const u = this.me()
+    const target = this.others(u).find(p => p.x === x && p.y === y)
+    if (!target) throw new GameError('Tu nema tuđe parcele.')
+    const mine = this.mine(u.id)
+    if (u.houseLevel < 4) throw new GameError('Osvajanje se otključava kad sagradiš Vilu.')
+    if (this.protectedToday(target.ownerId)) throw new GameError('Vlasnik je danas učio, svetla ga štite.')
+    if (!canConquer(target, false, mine, u.houseLevel)) throw new GameError('Ovu parcelu ne možeš da osvojiš.')
+    const price = conquerCost(!!target.building, mine.length, mine.some(p => p.building === 'genex'))
+    this.pay(u, { struja: price })
+    const victim = this.w.users[target.ownerId]
+    victim.wallet = add(victim.wallet, refundOf(target.building))
+    ;(this.w.events ??= []).unshift({ groupId: u.groupId!, attacker: u.username, victim: victim.username, building: target.building, at: new Date().toISOString() })
+    this.w.events = this.w.events.slice(0, 50)
+    target.ownerId = u.id
+    target.building = null
+    target.golden = false
+    this.save()
+  }
+
   private moveInto(u: UserRow, groupId: string) {
     const others = Object.values(this.w.users).filter(x => x.groupId === groupId && x.id !== u.id).map(x => x.id)
     const otherCells = this.w.parcels.filter(p => others.includes(p.ownerId))
@@ -296,6 +318,7 @@ export class LocalBackend implements Backend {
     const ids = new Set(members.map(m => m.id))
     return {
       id: g.id, name: g.name, code: g.code,
+      events: (this.w.events ?? []).filter(e => e.groupId === g.id).slice(0, 10).map(({ groupId: _g, ...e }) => e),
       parcels: structuredClone(this.w.parcels.filter(p => ids.has(p.ownerId))),
       members: members.map(m => {
         const ss = this.w.sessions.filter(s => s.userId === m.id && s.minutes > 0)

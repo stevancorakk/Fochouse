@@ -60,6 +60,15 @@ export interface GroupInfo {
   code: string
   members: MemberInfo[]
   parcels: Parcel[]
+  /** poslednja osvajanja u grupi, najnovije prvo */
+  events: ConquestEvent[]
+}
+
+export interface ConquestEvent {
+  attacker: string
+  victim: string
+  building: ParcelBuilding
+  at: string
 }
 
 export interface FinishResult {
@@ -82,6 +91,8 @@ export interface Backend {
   build(parcelId: string, kind: BuildingKind): Promise<void>
   placeLegend(parcelId: string, kind: LegendKind): Promise<void>
   buyDecor(kind: DecorKind): Promise<void>
+  /** Otmi tuđu parcelu za struju (rat) */
+  conquer(x: number, y: number): Promise<void>
   createGroup(name: string): Promise<void>
   joinGroup(code: string): Promise<void>
   leaveGroup(): Promise<void>

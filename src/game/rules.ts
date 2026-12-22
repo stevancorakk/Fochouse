@@ -31,19 +31,26 @@ export function parcelCost(k: number): Partial<Wallet> {
   return { cigle: 50 * k, staklo: 5 * k }
 }
 
-export type BuildingKind = 'garden' | 'solar' | 'library' | 'pool' | 'tennis'
+export type BasicBuilding = 'garden' | 'solar' | 'library' | 'pool' | 'tennis'
+export type CityBuilding = 'gardos' | 'immo' | 'blok45' | 'hotel' | 'genex'
+export type BuildingKind = BasicBuilding | CityBuilding
 export type LegendKind = 'pobednik' | 'golubac' | 'hram' | 'avala'
 export type ParcelBuilding = 'house' | BuildingKind | LegendKind | null
 
-export const BUILDINGS: Record<BuildingKind, { name: string; cost: Partial<Wallet>; effect: string; points: number }> = {
-  garden: { name: 'Bašta', cost: { drvo: 80 }, effect: '+1 drvo za svakih 25 min fokusa', points: 0 },
-  solar: { name: 'Solarna farma', cost: { staklo: 20 }, effect: '+10% struje iz svake sesije', points: 0 },
-  library: { name: 'Biblioteka', cost: { staklo: 30 }, effect: '+20% materijala u strogom režimu', points: 0 },
-  pool: { name: 'Bazen', cost: { cigle: 120 }, effect: 'ukras, +2 poena poseda', points: 2 },
-  tennis: { name: 'Teniski teren', cost: { cigle: 150 }, effect: 'ukras, +2 poena poseda', points: 2 },
+export const BUILDINGS: Record<BuildingKind, { name: string; cost: Partial<Wallet>; effect: string; points: number; city?: boolean }> = {
+  garden: { name: 'Bašta', cost: { drvo: 80 }, effect: '+1 drvo na svakih 10 min fokusa', points: 0 },
+  solar: { name: 'Solarna farma', cost: { staklo: 20 }, effect: '+20% struje', points: 0 },
+  library: { name: 'Biblioteka', cost: { staklo: 30 }, effect: '+1 staklo na 30 min, +20% materijala u strogom režimu', points: 0 },
+  pool: { name: 'Bazen', cost: { cigle: 120 }, effect: '+5% struje, +2 poena poseda', points: 2 },
+  tennis: { name: 'Teniski teren', cost: { cigle: 150 }, effect: '+5% struje, +2 poena poseda', points: 2 },
+  gardos: { name: 'Gardoš kula', cost: { cigle: 120 }, effect: '+1 cigla na 20 min', points: 3, city: true },
+  immo: { name: 'Immo centar', cost: { drvo: 150, cigle: 80 }, effect: '+10% drva i cigli', points: 3, city: true },
+  blok45: { name: 'Blok 45', cost: { cigle: 200, staklo: 15 }, effect: '+15% struje', points: 3, city: true },
+  hotel: { name: 'Hotel Jugoslavija', cost: { cigle: 180, staklo: 30 }, effect: '+1 staklo na 30 min', points: 3, city: true },
+  genex: { name: 'Genex kula', cost: { cigle: 250, staklo: 50 }, effect: '+20% struje, osvajanje 20% jeftinije', points: 3, city: true },
 }
-/** Iste građevine sa bonusom računaju se najviše dva puta */
-export const BONUS_STACK_MAX = 2
+/** Iste građevine sa bonusom računaju se najviše tri puta */
+export const BONUS_STACK_MAX = 3
 
 export const LEGENDS: Record<LegendKind, { name: string; condition: string; effect: string }> = {
   pobednik: { name: 'Pobednik', condition: '100 h ukupnog fokusa', effect: '+5% svih materijala' },
@@ -75,50 +82,91 @@ export function legendProgress(totalMin: number, bestStreak: number, championCou
 
 // ---------- Ukrasi i trofeji ----------
 export type DecorKind = 'lampa' | 'bunar' | 'klupa' | 'cvece'
-export const DECOR: Record<DecorKind, { name: string; cost: Partial<Wallet> }> = {
-  lampa: { name: 'Ulična lampa', cost: { struja: 80 } },
-  bunar: { name: 'Bunar', cost: { cigle: 25 } },
-  klupa: { name: 'Klupa za učenje', cost: { drvo: 30 } },
-  cvece: { name: 'Bašta sa cvećem', cost: { drvo: 15 } },
+export const DECOR: Record<DecorKind, { name: string; cost: Partial<Wallet>; effect: string }> = {
+  lampa: { name: 'Ulična lampa', cost: { struja: 80 }, effect: '+5% struje' },
+  bunar: { name: 'Bunar', cost: { cigle: 25 }, effect: '+1 cigla na 30 min' },
+  klupa: { name: 'Klupa za učenje', cost: { drvo: 30 }, effect: '+1 drvo na 20 min' },
+  cvece: { name: 'Bašta sa cvećem', cost: { drvo: 15 }, effect: '+1 poen poseda' },
 }
 export type TrophyKind = 'zlato' | 'srebro' | 'bronza'
 export const TROPHY: Record<TrophyKind, string> = { zlato: 'Zlatna statua', srebro: 'Srebrna fontana', bronza: 'Bronzana klupa' }
 
 // ---------- Zarada ----------
 export interface Bonuses {
-  gardens: number
-  solars: number
-  libraries: number
+  /** koliko kojih građevina imaš */
+  counts: Partial<Record<BuildingKind, number>>
+  decor: DecorKind[]
   legends: LegendKind[]
 }
-export const NO_BONUSES: Bonuses = { gardens: 0, solars: 0, libraries: 0, legends: [] }
+export const NO_BONUSES: Bonuses = { counts: {}, decor: [], legends: [] }
+
+export function bonusesOf(parcels: { building: ParcelBuilding }[], decor: string[]): Bonuses {
+  const counts: Partial<Record<BuildingKind, number>> = {}
+  const legends: LegendKind[] = []
+  for (const p of parcels) {
+    if (!p.building || p.building === 'house') continue
+    if (isLegend(p.building)) legends.push(p.building)
+    else counts[p.building] = (counts[p.building] ?? 0) + 1
+  }
+  return { counts, decor: decor as DecorKind[], legends }
+}
 
 /**
  * Šta donosi jedna sesija.
  * minutes — odrađeni minuti (već ograničeni na plan, 240 i dnevni maksimum)
- * completed — sesija završena do kraja
- * streak — niz dana pre ove sesije (za bonus)
+ * completed — sesija završena do kraja (samo tada stiže nagrada za trajanje)
+ * Građevine proizvode po minutu, i kad prekineš.
  */
 export function sessionReward(minutes: number, completed: boolean, strict: boolean, streak: number, b: Bonuses = NO_BONUSES): Wallet {
   const m = Math.max(0, Math.floor(minutes))
-  let struja = m
+  const c = (k: BuildingKind) => Math.min(b.counts[k] ?? 0, BONUS_STACK_MAX)
+  const has = (d: DecorKind) => (b.decor.includes(d) ? 1 : 0)
   let drvo = 0, cigle = 0, staklo = 0
   if (completed) {
     if (m >= 90) { drvo = 15; cigle = 10; staklo = 2 }
     else if (m >= 50) { drvo = 10; cigle = 5 }
     else if (m >= 25) { drvo = 5 }
-    drvo += Math.min(b.gardens, BONUS_STACK_MAX) * Math.floor(m / 25)
   }
+  // proizvodnja po minutu
+  drvo += c('garden') * Math.floor(m / 10) + has('klupa') * Math.floor(m / 20)
+  cigle += c('gardos') * Math.floor(m / 20) + has('bunar') * Math.floor(m / 30)
+  staklo += (c('library') + c('hotel')) * Math.floor(m / 30)
+
   let all = 1 + Math.min(Math.max(streak, 0), 10) * 0.02
   if (strict) all *= 1.5
   let mat = all
-  if (strict) mat *= 1 + 0.2 * Math.min(b.libraries, BONUS_STACK_MAX)
+  if (strict) mat *= 1 + 0.2 * c('library')
   if (b.legends.includes('pobednik')) mat *= 1.05
-  let str = all * (1 + 0.1 * Math.min(b.solars, BONUS_STACK_MAX))
+  const wb = mat * (1 + 0.1 * c('immo'))
+  let str = all * (1 + 0.2 * c('solar') + 0.05 * has('lampa') + 0.05 * (c('pool') + c('tennis')) + 0.15 * c('blok45') + 0.2 * c('genex'))
   if (b.legends.includes('avala')) str *= 1.25
   const glass = b.legends.includes('hram') ? 1.15 : 1
-  struja = Math.round(struja * str)
-  return { struja, drvo: Math.round(drvo * mat), cigle: Math.round(cigle * mat), staklo: Math.round(staklo * mat * glass) }
+  return { struja: Math.round(m * str), drvo: Math.round(drvo * wb), cigle: Math.round(cigle * wb), staklo: Math.round(staklo * mat * glass) }
+}
+
+// ---------- Osvajanje ----------
+/** Koliko struje košta otimanje tuđe parcele */
+export function conquerCost(targetHasBuilding: boolean, myParcels: number, hasGenex: boolean): number {
+  const base = 600 + 50 * myParcels + (targetHasBuilding ? 300 : 0)
+  return Math.round(base * (hasGenex ? 0.8 : 1))
+}
+/** Domet napada: najviše 2 polja od tvog poseda */
+export const CONQUER_RANGE = 2
+/**
+ * Može li se parcela oteti: tvoja kuća je Vila, parcela je tuđa, nije kuća ni legenda,
+ * blizu je tvog poseda, a vlasnik danas nije učio (upaljena svetla su štit).
+ */
+export function canConquer(target: { x: number; y: number; building: ParcelBuilding }, ownerProtected: boolean, mine: Cell[], myLevel: number): boolean {
+  if (myLevel < 4 || ownerProtected) return false
+  if (target.building === 'house' || isLegend(target.building)) return false
+  return mine.some(m => Math.max(Math.abs(m.x - target.x), Math.abs(m.y - target.y)) <= CONQUER_RANGE)
+}
+/** Pola cene građevine se vraća vlasniku kad mu je otmu */
+export function refundOf(b: ParcelBuilding): Partial<Wallet> {
+  if (!b || b === 'house' || isLegend(b)) return {}
+  const r: Partial<Wallet> = {}
+  for (const [k, v] of Object.entries(BUILDINGS[b].cost) as [Resource, number][]) r[k] = Math.floor(v / 2)
+  return r
 }
 
 // ---------- Novčanik ----------
@@ -234,7 +282,7 @@ export function estatePoints(parcels: { building: ParcelBuilding }[], decor: str
   for (const x of parcels) {
     if (!x.building || x.building === 'house') continue
     if (isLegend(x.building)) p += LEGEND_POINTS
-    else p += BUILDINGS[x.building].points
+    else p += BUILDINGS[x.building]?.points ?? 0
   }
   return p + decor.length + trophies
 }
