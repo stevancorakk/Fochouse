@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="sr-Latn">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Fochouse</title>
+    <meta name="claude:search" content="Fochouse is a study organizer and focus game for university students, with a green house-with-glasses logo. The home screen shows a daily motivational quote, a countdown to the next midterm, today's focus time, day-based university tasks, a 30-day study chart and a cozy isometric estate. Focus minutes earn electricity and building materials to upgrade a house, buy land parcels, place famous Serbian landmarks and compete with friends on a shared group map." />
+    <meta name="description" content="Fochouse — organizator za fakultet, posao i fokus" />
+    <meta name="theme-color" content="#F5F3E7" />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <script>
+      // Tema pre prvog crtanja, da ne trepne
+      try {
+        var t = localStorage.getItem('fochouse-theme') || 'system'
+        var d = t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches)
+        document.documentElement.dataset.theme = d ? 'dark' : 'light'
+      } catch (e) {}
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

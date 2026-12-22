@@ -1,0 +1,96 @@
+/**
+ * Proverava supabase/schema.sql na pravom Postgres-u (PGlite, u memoriji),
+ * sa lažnim auth slojem koji glumi Supabase.
+ */
+import { PGlite } from '@electric-sql/pglite'
+import { readFileSync } from 'node:fs'
+import { beforeAll, describe, expect, it } from 'vitest'
+
+const SQL = readFileSync(new URL('./schema.sql', import.meta.url), 'utf8').replace('create extension if not exists pgcrypto;', '')
+
+const AUTH_STUB = `
+create role anon; create role authenticated;
+create schema auth;
+create table auth.users (id uuid primary key, raw_user_meta_data jsonb);
+create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('test.uid', true), '')::uuid $$;
+`
+
+let db: PGlite
+const A = '00000000-0000-0000-0000-00000000000a'
+const B = '00000000-0000-0000-0000-00000000000b'
+const as = (u: string) => db.query(`select set_config('test.uid', $1, false)`, [u])
+const one = async <T = Record<string, unknown>>(q: string, p: unknown[] = []) => (await db.query<T>(q, p)).rows[0]
+
+beforeAll(async () => {
+  db = new PGlite()
+  await db.exec(AUTH_STUB)
+  await db.exec(SQL)
+  await db.query(`insert into auth.users values ($1, '{"username":"marko"}'), ($2, '{"username":"ana"}')`, [A, B])
+})
+
+describe('schema.sql', () => {
+  it('novi nalog dobija profil i šator', async () => {
+    const p = await one<{ username: string; house_level: number }>('select username, house_level from public.profiles where id = $1', [A])
+    expect(p).toMatchObject({ username: 'marko', house_level: 1 })
+    expect((await one<{ n: number }>('select count(*)::int n from public.parcels where owner_id = $1', [A])).n).toBe(1)
+  })
+
+  it('sesija od 50 min donosi istu zaradu kao u aplikaciji', async () => {
+    await as(A)
+    const s = await one<{ r: { id: string } }>(`select public.start_session(50, false, 'MAT2') r`)
+    await db.query(`update public.sessions set started_at = now() - interval '51 minutes' where id = $1`, [s.r.id])
+    const f = await one<{ r: { minutes: number; completed: boolean; reward: Record<string, number> } }>(`select public.finish_session($1, true) r`, [s.r.id])
+    expect(f.r).toMatchObject({ minutes: 50, completed: true, reward: { struja: 50, drvo: 10, cigle: 5, staklo: 0 } })
+  })
+
+  it('strogi režim i niz', async () => {
+    await as(A)
+    const s = await one<{ r: { id: string } }>(`select public.start_session(50, true, '') r`)
+    await db.query(`update public.sessions set started_at = now() - interval '50 minutes' where id = $1`, [s.r.id])
+    const f = await one<{ r: { reward: Record<string, number> } }>(`select public.finish_session($1, true) r`, [s.r.id])
+    // niz je 1 (danas već svetli) → ×1.02, strogi ×1.5
+    expect(f.r.reward).toEqual({ struja: 77, drvo: 15, cigle: 8, staklo: 0 })
+  })
+
+  it('nadogradnja traži materijale', async () => {
+    await as(A)
+    await expect(db.query('select public.upgrade_house()')).rejects.toThrow(/Nemaš dovoljno/)
+    await db.query(`update public.profiles set struja = 5000, drvo = 500, cigle = 500, staklo = 100 where id = $1`, [A])
+    await db.query('select public.upgrade_house()'); await db.query('select public.upgrade_house()'); await db.query('select public.upgrade_house()')
+    expect((await one<{ house_level: number }>('select house_level from public.profiles where id = $1', [A])).house_level).toBe(4)
+  })
+
+  it('grupa: pravljenje, ulazak i mapa bez preklapanja', async () => {
+    await as(A)
+    const c = await one<{ c: string }>(`select public.create_group('ETF ekipa') c`)
+    await as(B)
+    await db.query('select public.join_group($1)', [c.c])
+    const ov = await one<{ g: { members: unknown[]; parcels: { x: number; y: number }[] } }>('select public.group_overview() g')
+    expect(ov.g.members).toHaveLength(2)
+    const [p1, p2] = ov.g.parcels
+    expect(Math.max(Math.abs(p1.x - p2.x), Math.abs(p1.y - p2.y))).toBeGreaterThanOrEqual(4)
+  })
+
+  it('parcela: samo uz svoju, plaća se, gradi se', async () => {
+    await as(A)
+    const home = await one<{ x: number; y: number }>(`select x, y from public.parcels where owner_id = $1`, [A])
+    await expect(db.query('select public.buy_parcel($1, $2)', [home.x + 2, home.y])).rejects.toThrow(/ne možeš/)
+    await db.query('select public.buy_parcel($1, $2)', [home.x + 1, home.y])
+    const p = await one<{ id: string }>(`select id from public.parcels where owner_id = $1 and building is null`, [A])
+    await db.query(`select public.build($1, 'solar')`, [p.id])
+    const w = await one<{ cigle: number; staklo: number }>('select cigle, staklo from public.profiles where id = $1', [A])
+    expect(w).toEqual({ cigle: 500 - 30 - 60 - 100, staklo: 100 - 20 - 10 - 20 })
+  })
+
+  it('tuđe sesije se ne vide direktno', async () => {
+    await db.exec('grant usage on schema public to authenticated; grant select on all tables in schema public to authenticated')
+    await db.exec('set role authenticated')
+    await as(B)
+    const n = await one<{ n: number }>('select count(*)::int n from public.sessions')
+    expect(n.n).toBe(0)
+    await as(A)
+    const mine = await one<{ n: number }>('select count(*)::int n from public.sessions')
+    expect(mine.n).toBe(2)
+    await db.exec('reset role')
+  })
+})

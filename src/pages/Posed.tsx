@@ -1,0 +1,256 @@
+import { useMemo, useState } from 'react'
+import { useGame } from '../game/GameProvider'
+import { backend } from '../game/backend'
+import {
+  BUILDINGS, DECOR, HOUSE, LEGENDS, LEGEND_ORDER, canAfford, canBuyCell, formatCost, isLegend, parcelCost,
+  type BuildingKind, type DecorKind, type HouseLevel, type LegendKind,
+} from '../game/rules'
+import { houseSvg, legendSvg, worldSvg } from '../game/iso'
+import type { Parcel } from '../game/types'
+import { CostBars, IsoArt, Modal, ResIcon, WalletGrid } from '../components/game'
+import { Card, PageTitle, ProgressBar } from '../components/ui'
+import { formatMinutes } from '../lib/dates'
+
+const LEGEND_ART: Record<LegendKind, string> = Object.fromEntries(LEGEND_ORDER.map(k => [k, legendSvg(k, 14).replace('width="100%"', 'height="100%"')])) as Record<LegendKind, string>
+const LEVEL_ART = ([1, 2, 3, 4] as HouseLevel[]).map(l => houseSvg(l, true, 14))
+
+export function Posed() {
+  const game = useGame()
+  const st = game.state!
+  const { profile, parcels } = st
+  const d = game.derived
+  const [buy, setBuy] = useState<{ x: number; y: number } | null>(null)
+  const [buildOn, setBuildOn] = useState<Parcel | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  const others = useMemo(() => (game.group?.parcels ?? []).filter(p => p.ownerId !== profile.id), [game.group, profile.id])
+  const buyable = useMemo(() => {
+    if (profile.houseLevel < 4) return []
+    const seen = new Set<string>(), out: { x: number; y: number }[] = []
+    for (const p of parcels) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const c = { x: p.x + dx, y: p.y + dy }, k = `${c.x},${c.y}`
+      if (seen.has(k)) continue
+      seen.add(k)
+      if (canBuyCell(c, parcels, others)) out.push(c)
+    }
+    return out
+  }, [parcels, others, profile.houseLevel])
+
+  const showWorld = profile.houseLevel === 4 || parcels.length > 1
+  const view = useMemo(() => {
+    if (!showWorld) return { svg: houseSvg(profile.houseLevel, d.lit, 40, { decor: profile.decor, trophies: profile.trophies.map(t => t.kind) }), cells: [] }
+    return worldSvg({
+      label: 'Tvoj posed',
+      parcels,
+      owners: { [profile.id]: { level: profile.houseLevel, lit: d.lit, color: '#F5B425', decor: profile.decor, trophies: profile.trophies.map(t => t.kind) } },
+      buyable, margin: 1, u: parcels.length > 6 ? 16 : 24,
+    })
+  }, [showWorld, profile, d.lit, parcels, buyable])
+
+  const run = async (fn: () => Promise<unknown>, ok: string) => {
+    setBusy(true)
+    const r = await game.act(fn, ok)
+    setBusy(false)
+    return r
+  }
+
+  const next = profile.houseLevel < 4 ? ((profile.houseLevel + 1) as HouseLevel) : null
+  const nextParcelCost = parcelCost(parcels.length + 1)
+  const freeParcels = parcels.filter(p => p.building === null)
+
+  return (
+    <div className="flex flex-col gap-4">
+      <PageTitle kicker={`Nivo ${profile.houseLevel} · ${HOUSE[profile.houseLevel].name}`} title="Moj posed">
+        <div className="flex flex-wrap gap-2">
+          <span className="flex items-center gap-2 rounded-full border border-line bg-surface px-4 py-2 text-sm font-bold">
+            <span className={`h-3 w-3 rounded-full ${d.lit ? 'bg-[#FFC53D] shadow-[0_0_0_4px_#F3F5D6]' : 'bg-faint'}`} />
+            {d.lit ? 'Svetla su upaljena' : 'Svetla su ugašena · uči 25 min'}
+          </span>
+          <span className="rounded-full border border-line bg-surface px-4 py-2 text-sm font-bold">{parcels.length} {parcels.length === 1 ? 'parcela' : 'parcele'}</span>
+        </div>
+      </PageTitle>
+
+      <div className="flex flex-wrap gap-4">
+        <div className="flex min-w-0 flex-[2_1_520px] flex-col gap-4">
+          <section className="relative grid min-h-[420px] place-items-center rounded-[28px] bg-[radial-gradient(ellipse_at_50%_60%,#FBFAF0_0%,#E7E6CC_75%)] p-4 dark:bg-[radial-gradient(ellipse_at_50%_60%,#2C3020_0%,#1A1C12_80%)]" aria-label="Pogled na posed">
+            <IsoArt svg={view.svg} className={showWorld ? 'w-full max-w-[720px]' : 'w-full max-w-[520px]'}>
+              {view.cells.map(c => {
+                const p = parcels.find(x => x.x === c.x && x.y === c.y)
+                if (p && p.building !== null) return null
+                const isBuy = !p
+                return (
+                  <button
+                    key={`${c.x},${c.y}`}
+                    type="button"
+                    onClick={() => (isBuy ? setBuy({ x: c.x, y: c.y }) : setBuildOn(p!))}
+                    className={`absolute -translate-x-1/2 -translate-y-1/2 rounded-full px-3 py-1.5 text-xs font-extrabold shadow ${isBuy ? 'h-11 w-11 bg-transparent' : 'bg-white text-[#2B2E1C] hover:bg-lime'}`}
+                    style={{ left: `${c.left}%`, top: `${c.top}%` }}
+                    aria-label={isBuy ? `Kupi parcelu ${c.x}, ${c.y}` : 'Sagradi nešto na ovoj parceli'}
+                  >
+                    {isBuy ? '' : 'Sagradi'}
+                  </button>
+                )
+              })}
+            </IsoArt>
+            <p className="absolute inset-x-0 bottom-3 text-center text-sm text-muted">
+              {profile.houseLevel < 4 ? 'Parcele se otključavaju kad sagradiš Vilu.' : buyable.length ? 'Klikni na + da kupiš susednu parcelu.' : 'Nema slobodnih susednih parcela.'}
+              {!d.lit && ' Ako danas ne učiš, svetla ostaju ugašena.'}
+            </p>
+          </section>
+
+          <div className="flex flex-wrap gap-3">
+            {[
+              [`${d.streak} ${d.streak === 1 ? 'dan' : 'dana'}`, 'niz bez prekida'],
+              [formatMinutes(profile.totalMin), 'fokusa ukupno'],
+              [`${d.best} ${d.best === 1 ? 'dan' : 'dana'}`, 'najduži niz'],
+              [`+${Math.min(d.streak, 10) * 2}%`, 'bonus za niz'],
+            ].map(([a, b]) => (
+              <div key={b} className="flex-[1_1_140px] rounded-[18px] border border-line bg-surface px-4 py-3">
+                <div className="text-[22px] font-extrabold">{a}</div>
+                <div className="text-[13px] text-muted">{b}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <aside className="flex flex-[1_1_320px] flex-col gap-4">
+          <Card label="Materijali"><WalletGrid wallet={profile.wallet} /></Card>
+
+          {next ? (
+            <Card label="Sledeći nivo">
+              <div className="flex items-center gap-3">
+                <div className="w-24 flex-none"><IsoArt svg={LEVEL_ART[next - 1]} /></div>
+                <div>
+                  <div className="text-xl font-extrabold">{HOUSE[next].name}</div>
+                  <div className="text-[13px] leading-snug text-muted">{HOUSE[next].desc}</div>
+                </div>
+              </div>
+              <CostBars wallet={profile.wallet} cost={HOUSE[next].cost} />
+              <button type="button" className="btn-primary min-h-[48px]" disabled={busy || !canAfford(profile.wallet, HOUSE[next].cost)}
+                onClick={() => run(() => backend.upgradeHouse(), `Čestitamo! Sada imaš: ${HOUSE[next].name}.`)}>
+                {canAfford(profile.wallet, HOUSE[next].cost) ? `Nadogradi u ${HOUSE[next].name}` : 'Nadogradi · skupljaj još'}
+              </button>
+            </Card>
+          ) : (
+            <Card label="Nova parcela">
+              <p className="text-sm text-body">Parcela broj {parcels.length + 1} košta <strong>{formatCost(nextParcelCost)}</strong>. Svaka sledeća je skuplja.</p>
+              <CostBars wallet={profile.wallet} cost={nextParcelCost} />
+              <p className="text-[13px] text-muted">Izaberi + na slici poseda.</p>
+            </Card>
+          )}
+
+          <Card label="Ukrasi za dvorište">
+            <ul className="flex flex-col">
+              {(Object.keys(DECOR) as DecorKind[]).map(k => {
+                const have = profile.decor.includes(k)
+                return (
+                  <li key={k} className="flex min-h-[48px] items-center gap-3">
+                    <span className="flex-1 text-[15px] font-semibold">{DECOR[k].name}</span>
+                    <span className="text-sm text-muted">{formatCost(DECOR[k].cost)}</span>
+                    {have ? <span className="w-20 text-right text-[13px] font-bold text-ok-fg">postavljeno</span> : (
+                      <button type="button" className="btn-primary min-h-[40px] w-20 px-0 text-sm" disabled={busy || !canAfford(profile.wallet, DECOR[k].cost)}
+                        onClick={() => run(() => backend.buyDecor(k), `${DECOR[k].name} je postavljena.`)}>Kupi</button>
+                    )}
+                  </li>
+                )
+              })}
+            </ul>
+          </Card>
+        </aside>
+      </div>
+
+      <section className="card flex flex-col gap-4" aria-label="Legendarne građevine">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="lbl">Legendarne građevine</h2>
+          <p className="text-[13px] text-muted">Postavljaju se na praznu parcelu. Prvi u grupi dobija zlatnu verziju.</p>
+        </div>
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-3">
+          {d.legends.map(l => {
+            const placed = parcels.find(p => p.building === l.kind)
+            return (
+              <div key={l.kind} className={`flex flex-col gap-2 rounded-[18px] border border-line p-3 ${l.unlocked ? '' : 'opacity-90'}`}>
+                <div className={`flex h-40 justify-center overflow-hidden rounded-xl bg-ground py-2 ${l.unlocked ? '' : 'grayscale'}`}><IsoArt svg={LEGEND_ART[l.kind]} className="h-full [&>div]:h-full" /></div>
+                <div className="font-extrabold">{LEGENDS[l.kind].name}{placed?.golden ? ' · zlatna' : ''}</div>
+                <div className="text-[13px] text-muted">{LEGENDS[l.kind].condition}</div>
+                <div className="text-[13px] font-bold text-ok-fg">{LEGENDS[l.kind].effect}</div>
+                {placed ? <span className="text-sm font-bold text-ok-fg">Postavljena na posedu</span>
+                  : l.unlocked ? <span className="text-sm font-bold text-accent-text">{freeParcels.length ? 'Otključana: klikni „Sagradi“ na praznoj parceli' : 'Otključana: treba ti prazna parcela'}</span>
+                    : <div className="flex items-center gap-2"><div className="flex-1"><ProgressBar value={l.progress} /></div><span className="text-xs font-bold text-muted">{l.label}</span></div>}
+              </div>
+            )
+          })}
+        </div>
+      </section>
+
+      <details className="card group">
+        <summary className="flex cursor-pointer list-none items-center justify-between text-[15px] font-bold text-muted">
+          Kako se gradi posed
+          <span className="text-sm group-open:hidden">prikaži</span><span className="hidden text-sm group-open:inline">sakrij</span>
+        </summary>
+        <div className="mt-4 grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-4">
+          {([1, 2, 3, 4] as HouseLevel[]).map(l => (
+            <div key={l} className="flex flex-col items-center gap-1 text-center">
+              <div className="w-36"><IsoArt svg={LEVEL_ART[l - 1]} /></div>
+              <div className="text-xs font-bold text-muted">Nivo {l}</div>
+              <div className="font-extrabold">{HOUSE[l].name}</div>
+              <div className="rounded-full border border-line px-3 py-1 text-xs font-bold">{formatCost(HOUSE[l].cost)}</div>
+            </div>
+          ))}
+        </div>
+        <ul className="mt-4 grid gap-2 text-sm text-body sm:grid-cols-2">
+          <li className="flex items-center gap-2"><ResIcon r="struja" />1 minut fokusa = 1 struja</li>
+          <li className="flex items-center gap-2"><ResIcon r="drvo" />25 min završene sesije = 5 drva</li>
+          <li className="flex items-center gap-2"><ResIcon r="cigle" />50 min = 10 drva + 5 cigli</li>
+          <li className="flex items-center gap-2"><ResIcon r="staklo" />90 min i više = 15 drva + 10 cigli + 2 stakla</li>
+          <li>Strogi režim ×1.5 · niz dana do +20%</li>
+          <li>Prekinuta sesija daje samo struju</li>
+        </ul>
+      </details>
+
+      {buy && (
+        <Modal title="Nova parcela" onClose={() => setBuy(null)}>
+          <p className="mb-3 text-[15px] text-body">Parcela broj {parcels.length + 1} košta <strong>{formatCost(nextParcelCost)}</strong>.</p>
+          <CostBars wallet={profile.wallet} cost={nextParcelCost} />
+          <div className="mt-5 flex gap-2">
+            <button type="button" className="btn-primary" disabled={busy || !canAfford(profile.wallet, nextParcelCost)}
+              onClick={async () => { if (await run(() => backend.buyParcel(buy.x, buy.y), 'Parcela je tvoja! Sad izaberi šta ćeš da sagradiš.')) setBuy(null) }}>
+              Kupi parcelu
+            </button>
+            <button type="button" className="btn-ghost" onClick={() => setBuy(null)}>Otkaži</button>
+          </div>
+        </Modal>
+      )}
+
+      {buildOn && (
+        <Modal title="Šta da sagradiš?" onClose={() => setBuildOn(null)}>
+          <ul className="flex flex-col gap-2">
+            {(Object.keys(BUILDINGS) as BuildingKind[]).map(k => (
+              <li key={k} className="flex items-center gap-3 rounded-2xl border border-line p-3">
+                <div className="flex-1">
+                  <div className="font-extrabold">{BUILDINGS[k].name}</div>
+                  <div className="text-[13px] text-muted">{BUILDINGS[k].effect}</div>
+                </div>
+                <span className="text-sm font-bold">{formatCost(BUILDINGS[k].cost)}</span>
+                <button type="button" className="btn-primary min-h-[40px] px-4 text-sm" disabled={busy || !canAfford(profile.wallet, BUILDINGS[k].cost)}
+                  onClick={async () => { if (await run(() => backend.build(buildOn.id, k), `${BUILDINGS[k].name} je sagrađena.`)) setBuildOn(null) }}>Sagradi</button>
+              </li>
+            ))}
+            {d.legends.filter(l => l.unlocked && !parcels.some(p => p.building === l.kind)).map(l => (
+              <li key={l.kind} className="flex items-center gap-3 rounded-2xl border-2 border-lime bg-accent-soft p-3">
+                <div className="flex-1">
+                  <div className="font-extrabold">{LEGENDS[l.kind].name} · legenda</div>
+                  <div className="text-[13px] text-muted">{LEGENDS[l.kind].effect}</div>
+                </div>
+                <button type="button" className="btn-primary min-h-[40px] px-4 text-sm" disabled={busy}
+                  onClick={async () => { if (await run(() => backend.placeLegend(buildOn.id, l.kind), `${LEGENDS[l.kind].name} stoji na tvom posedu!`)) setBuildOn(null) }}>Postavi</button>
+              </li>
+            ))}
+          </ul>
+          {parcels.filter(p => isLegend(p.building)).length === 0 && d.legends.every(l => !l.unlocked) && (
+            <p className="mt-3 text-[13px] text-muted">Legende se otključavaju posle 100 h fokusa ili niza od 30 dana.</p>
+          )}
+        </Modal>
+      )}
+    </div>
+  )
+}

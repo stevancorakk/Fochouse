@@ -1,0 +1,104 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Svetla tema */
+:root {
+  color-scheme: light;
+  --ground: 245 243 231;
+  --surface: 255 254 248;
+  --ink: 43 46 28;
+  --line: 228 227 207;
+  --muted: 98 102 76;
+  --body: 64 68 46;
+  --faint: 142 145 122;
+  --accent-soft: 238 240 216;
+  --accent-text: 78 85 36;
+  --ok-bg: 230 242 222;
+  --ok-fg: 47 90 26;
+  --warn-bg: 252 236 222;
+  --warn-fg: 124 55 18;
+  --warn-line: 240 200 176;
+  --danger: 180 35 24;
+  --lvl0: 232 231 214;
+  --lvl1: 212 222 149;
+  --lvl2: 186 192 149;
+  --lvl3: 120 128 62;
+  --lvl4: 61 65 39;
+  --night: 61 65 39;
+  --panel: 74 79 49;
+  --panel-track: 86 92 58;
+}
+
+/* Tamna tema */
+[data-theme='dark'] {
+  color-scheme: dark;
+  --ground: 20 22 14;
+  --surface: 31 34 23;
+  --ink: 236 238 221;
+  --line: 50 54 36;
+  --muted: 166 170 140;
+  --body: 206 209 186;
+  --faint: 118 122 96;
+  --accent-soft: 44 49 28;
+  --accent-text: 212 222 149;
+  --ok-bg: 30 48 22;
+  --ok-fg: 170 220 140;
+  --warn-bg: 58 32 18;
+  --warn-fg: 250 190 150;
+  --warn-line: 110 60 30;
+  --danger: 249 112 102;
+  --lvl0: 42 46 30;
+  --lvl1: 74 80 46;
+  --lvl2: 110 118 60;
+  --lvl3: 160 170 90;
+  --lvl4: 212 222 149;
+  --night: 42 46 28;
+  --panel: 56 61 38;
+  --panel-track: 70 76 48;
+}
+
+@layer base {
+  body {
+    @apply bg-ground font-sans text-ink antialiased;
+    letter-spacing: -0.01em;
+  }
+  h1, h2, h3 {
+    letter-spacing: -0.02em;
+  }
+  button,
+  input,
+  select {
+    font: inherit;
+  }
+}
+
+@layer components {
+  .card {
+    @apply rounded-[22px] border border-line bg-surface p-6;
+  }
+  .lbl {
+    @apply m-0 text-[15px] font-bold text-muted;
+  }
+  .btn {
+    @apply inline-flex min-h-[44px] items-center justify-center rounded-2xl px-5 font-bold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-50;
+  }
+  .btn-primary {
+    @apply btn bg-accent text-white hover:bg-accent-dark dark:bg-lime dark:text-[#2B2E1C] dark:hover:bg-sage;
+  }
+  .btn-ghost {
+    @apply btn border border-line bg-surface text-ink hover:bg-ground;
+  }
+  .field {
+    @apply min-h-[44px] rounded-xl border border-line bg-surface px-3 text-[15px] text-ink outline-none placeholder:text-faint focus:border-accent focus:ring-2 focus:ring-accent/20;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+    animation: none !important;
+  }
+}
