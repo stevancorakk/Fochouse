@@ -6,6 +6,8 @@ export interface MapMarker {
   left: number
   top: number
   render: () => ReactNode
+  /** true = oznaka je centrirana na tačku (dugme na polju), inače stoji iznad nje (ime) */
+  center?: boolean
 }
 
 interface View { z: number; tx: number; ty: number }
@@ -189,7 +191,7 @@ export function PanZoomMap({ svg, markers, focusId, startId, onBackground, child
         {markers.map(m => (
           <div
             key={m.id}
-            className={`absolute -translate-x-1/2 -translate-y-[135%] ${animate ? 'transition-[left,top] duration-500 ease-out motion-reduce:transition-none' : ''}`}
+            className={`absolute -translate-x-1/2 ${m.center ? '-translate-y-1/2' : '-translate-y-[135%]'} ${animate ? 'transition-[left,top] duration-500 ease-out motion-reduce:transition-none' : ''}`}
             style={{ left: view.tx + (m.left / 100) * W * view.z, top: view.ty + (m.top / 100) * H * view.z }}
           >
             {m.render()}

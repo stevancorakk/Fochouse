@@ -93,7 +93,7 @@ describe('schema.sql', () => {
     const p = await one<{ id: string }>(`select id from public.parcels where owner_id = $1 and building is null`, [A])
     await db.query(`select public.build($1, 'solar')`, [p.id])
     const w = await one<{ cigle: number; staklo: number }>('select cigle, staklo from public.profiles where id = $1', [A])
-    expect(w).toEqual({ cigle: 500 - 30 - 60 - 100, staklo: 100 - 20 - 10 - 20 })
+    expect(w).toEqual({ cigle: 500 - 30 - 60 - 40, staklo: 100 - 20 - 1 - 20 })
   })
 
   it('tuđe sesije se ne vide direktno', async () => {
@@ -149,5 +149,20 @@ describe('schema.sql', () => {
     await db.query(`update public.profiles set decor = '{lampa,bunar}' where id = $1`, [F])
     const r = await one<{ r: Record<string, number> }>('select public.session_reward(60, false, false, 0, $1) r', [F])
     expect(r.r).toEqual({ struja: 72, drvo: 0, cigle: 6, staklo: 2 })
+  })
+
+  it('nova građevina donosi i parcelu', async () => {
+    const G = '00000000-0000-0000-0000-000000000010'
+    await db.query(`insert into auth.users values ($1, '{"username":"sirenje"}')`, [G])
+    await as(G)
+    await expect(db.query(`select public.build_at(1, 0, 'garden')`)).rejects.toThrow(/Vilu/)
+    await db.query(`update public.profiles set house_level = 4, drvo = 100, cigle = 0 where id = $1`, [G])
+    await expect(db.query(`select public.build_at(2, 0, 'garden')`)).rejects.toThrow(/ne možeš/)
+    await expect(db.query(`select public.build_at(1, 0, 'genex')`)).rejects.toThrow(/Nemaš dovoljno/)
+    expect((await one<{ n: number }>('select count(*)::int n from public.parcels where owner_id = $1', [G])).n).toBe(1)
+    await db.query(`select public.build_at(1, 0, 'garden')`)
+    const p = await one<{ building: string }>('select building from public.parcels where owner_id = $1 and x = 1 and y = 0', [G])
+    expect(p.building).toBe('garden')
+    expect((await one<{ drvo: number }>('select drvo from public.profiles where id = $1', [G])).drvo).toBe(20)
   })
 })

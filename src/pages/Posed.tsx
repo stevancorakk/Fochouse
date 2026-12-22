@@ -2,12 +2,13 @@ import { useMemo, useState } from 'react'
 import { useGame } from '../game/GameProvider'
 import { backend } from '../game/backend'
 import {
-  BUILDINGS, DECOR, HOUSE, LEGENDS, LEGEND_ORDER, canAfford, canBuyCell, formatCost, isLegend, parcelCost,
+  BUILDINGS, DECOR, HOUSE, LEGENDS, LEGEND_ORDER, canAfford, canBuyCell, formatCost, isLegend,
   type BuildingKind, type DecorKind, type HouseLevel, type LegendKind,
 } from '../game/rules'
 import { buildingSvg, houseSvg, legendSvg, worldSvg } from '../game/iso'
 import type { Parcel } from '../game/types'
 import { CostBars, IsoArt, Modal, ResIcon, WalletGrid } from '../components/game'
+import { PanZoomMap } from '../components/PanZoomMap'
 import { Card, PageTitle, ProgressBar } from '../components/ui'
 import { formatMinutes } from '../lib/dates'
 
@@ -20,8 +21,8 @@ export function Posed() {
   const st = game.state!
   const { profile, parcels } = st
   const d = game.derived
-  const [buy, setBuy] = useState<{ x: number; y: number } | null>(null)
-  const [buildOn, setBuildOn] = useState<Parcel | null>(null)
+  /** gde se gradi: prazna parcela koju već imaš ili novo polje pored poseda */
+  const [buildOn, setBuildOn] = useState<{ x: number; y: number; parcel: Parcel | null } | null>(null)
   const [busy, setBusy] = useState(false)
 
   const others = useMemo(() => (game.group?.parcels ?? []).filter(p => p.ownerId !== profile.id), [game.group, profile.id])
@@ -56,8 +57,6 @@ export function Posed() {
   }
 
   const next = profile.houseLevel < 4 ? ((profile.houseLevel + 1) as HouseLevel) : null
-  const nextParcelCost = parcelCost(parcels.length + 1)
-  const freeParcels = parcels.filter(p => p.building === null)
 
   return (
     <div className="flex flex-col gap-4">
@@ -73,28 +72,33 @@ export function Posed() {
 
       <div className="flex flex-wrap gap-4">
         <div className="flex min-w-0 flex-[2_1_520px] flex-col gap-4">
-          <section className="relative grid min-h-[420px] place-items-center rounded-[28px] bg-[radial-gradient(ellipse_at_50%_60%,#FBFAF0_0%,#E7E6CC_75%)] p-4 dark:bg-[radial-gradient(ellipse_at_50%_60%,#2C3020_0%,#1A1C12_80%)]" aria-label="Pogled na posed">
-            <IsoArt svg={view.svg} className={showWorld ? 'w-full max-w-[720px]' : 'w-full max-w-[520px]'}>
-              {view.cells.map(c => {
-                const p = parcels.find(x => x.x === c.x && x.y === c.y)
-                if (p && p.building !== null) return null
-                const isBuy = !p
-                return (
-                  <button
-                    key={`${c.x},${c.y}`}
-                    type="button"
-                    onClick={() => (isBuy ? setBuy({ x: c.x, y: c.y }) : setBuildOn(p!))}
-                    className={`absolute -translate-x-1/2 -translate-y-1/2 rounded-full px-3 py-1.5 text-xs font-extrabold shadow ${isBuy ? 'z-0 h-11 w-11 bg-transparent' : 'z-10 bg-white text-[#2B2E1C] hover:bg-lime'}`}
-                    style={{ left: `${c.left}%`, top: `${c.top}%` }}
-                    aria-label={isBuy ? `Kupi parcelu ${c.x}, ${c.y}` : 'Sagradi nešto na ovoj parceli'}
-                  >
-                    {isBuy ? '' : 'Sagradi'}
-                  </button>
-                )
-              })}
-            </IsoArt>
-            <p className="absolute inset-x-0 bottom-3 text-center text-sm text-muted">
-              {profile.houseLevel < 4 ? 'Parcele se otključavaju kad sagradiš Vilu.' : buyable.length ? 'Klikni na + da kupiš susednu parcelu.' : 'Nema slobodnih susednih parcela.'}
+          <section className="relative flex min-h-[420px] flex-col items-center justify-center rounded-[28px] bg-[radial-gradient(ellipse_at_50%_60%,#FBFAF0_0%,#E7E6CC_75%)] p-4 dark:bg-[radial-gradient(ellipse_at_50%_60%,#2C3020_0%,#1A1C12_80%)]" aria-label="Pogled na posed">
+            {showWorld && 'anchors' in view ? (
+              <PanZoomMap
+                svg={view.svg}
+                startId={profile.id}
+                className="h-[56vh] min-h-[360px] w-full rounded-[22px] lg:h-[560px]"
+                markers={[
+                  ...(view.anchors[profile.id] ? [{ id: profile.id, ...view.anchors[profile.id], render: () => null }] : []),
+                  ...view.cells.flatMap(c => {
+                    const p = parcels.find(x => x.x === c.x && x.y === c.y)
+                    if (p && p.building !== null) return []
+                    return [{
+                      id: `c:${c.x},${c.y}`, left: c.left, top: c.top, center: true,
+                      render: () => p ? (
+                        <button type="button" onClick={() => setBuildOn({ x: c.x, y: c.y, parcel: p })} aria-label="Sagradi nešto na ovoj parceli"
+                          className="rounded-full bg-white px-3 py-1.5 text-xs font-extrabold text-[#2B2E1C] shadow hover:bg-lime">Sagradi</button>
+                      ) : (
+                        <button type="button" onClick={() => setBuildOn({ x: c.x, y: c.y, parcel: null })} aria-label={`Sagradi na novom polju ${c.x}, ${c.y}`}
+                          className="grid h-8 w-8 place-items-center rounded-full border-2 border-white bg-[#636B2F] text-lg font-extrabold leading-none text-white shadow hover:scale-110">+</button>
+                      ),
+                    }]
+                  }),
+                ]}
+              />
+            ) : <IsoArt svg={view.svg} className="w-full max-w-[520px]" />}
+            <p className="mt-2 text-center text-sm text-muted">
+              {profile.houseLevel < 4 ? 'Širenje poseda se otključava kad sagradiš Vilu.' : buyable.length ? 'Klikni na + i izaberi šta gradiš. Parcela dolazi uz građevinu.' : 'Nema slobodnih polja pored poseda.'}
               {!d.lit && ' Ako danas ne učiš, svetla ostaju ugašena.'}
             </p>
           </section>
@@ -133,10 +137,8 @@ export function Posed() {
               </button>
             </Card>
           ) : (
-            <Card label="Nova parcela">
-              <p className="text-sm text-body">Parcela broj {parcels.length + 1} košta <strong>{formatCost(nextParcelCost)}</strong>. Svaka sledeća je skuplja.</p>
-              <CostBars wallet={profile.wallet} cost={nextParcelCost} />
-              <p className="text-[13px] text-muted">Izaberi + na slici poseda.</p>
+            <Card label="Širenje poseda">
+              <p className="text-sm text-body">Klikni na <strong>+</strong> pored poseda i izaberi građevinu. Parcela dolazi besplatno uz nju, a plaćaš samo građevinu.</p>
             </Card>
           )}
 
@@ -160,10 +162,35 @@ export function Posed() {
         </aside>
       </div>
 
+      <section className="card flex flex-col gap-4" aria-label="Sve građevine">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="lbl">Sve građevine</h2>
+          <p className="text-[13px] text-muted">{profile.houseLevel < 4 ? 'Gradiš ih kad sagradiš Vilu: klikneš + pored poseda.' : 'Klikni + pored poseda i izaberi. Parcela dolazi uz građevinu.'}</p>
+        </div>
+        {([['Osnovne', false], ['Beogradske građevine', true]] as const).map(([title, city]) => (
+          <div key={title} className="flex flex-col gap-2">
+            <h3 className="text-sm font-extrabold text-muted">{title}</h3>
+            <div className="grid grid-cols-[repeat(auto-fill,minmax(170px,1fr))] gap-3">
+              {(Object.keys(BUILDINGS) as BuildingKind[]).filter(k => !!BUILDINGS[k].city === city).map(k => {
+                const n = parcels.filter(p => p.building === k).length
+                return (
+                  <div key={k} className="flex flex-col gap-1.5 rounded-[18px] border border-line p-3">
+                    <div className="flex h-32 justify-center rounded-xl bg-ground py-1.5"><IsoArt svg={BUILDING_ART[k]} className="h-full [&>div]:h-full" /></div>
+                    <div className="font-extrabold leading-tight">{BUILDINGS[k].name}{n ? <span className="ml-1 text-[13px] font-bold text-ok-fg">· imaš {n}</span> : null}</div>
+                    <div className="text-[13px] text-muted">{BUILDINGS[k].effect}</div>
+                    <div className={`mt-auto text-[13px] font-bold ${canAfford(profile.wallet, BUILDINGS[k].cost) ? 'text-ok-fg' : ''}`}>{formatCost(BUILDINGS[k].cost)}</div>
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+        ))}
+      </section>
+
       <section className="card flex flex-col gap-4" aria-label="Legendarne građevine">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h2 className="lbl">Legendarne građevine</h2>
-          <p className="text-[13px] text-muted">Postavljaju se na praznu parcelu. Prvi u grupi dobija zlatnu verziju.</p>
+          <p className="text-[13px] text-muted">Postavljaju se na + pored poseda. Prvi u grupi dobija zlatnu verziju.</p>
         </div>
         <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-3">
           {d.legends.map(l => {
@@ -175,7 +202,7 @@ export function Posed() {
                 <div className="text-[13px] text-muted">{LEGENDS[l.kind].condition}</div>
                 <div className="text-[13px] font-bold text-ok-fg">{LEGENDS[l.kind].effect}</div>
                 {placed ? <span className="text-sm font-bold text-ok-fg">Postavljena na posedu</span>
-                  : l.unlocked ? <span className="text-sm font-bold text-accent-text">{freeParcels.length ? 'Otključana: klikni „Sagradi“ na praznoj parceli' : 'Otključana: treba ti prazna parcela'}</span>
+                  : l.unlocked ? <span className="text-sm font-bold text-accent-text">Otključana: klikni + pored poseda</span>
                     : <div className="flex items-center gap-2"><div className="flex-1"><ProgressBar value={l.progress} /></div><span className="text-xs font-bold text-muted">{l.label}</span></div>}
               </div>
             )
@@ -209,22 +236,9 @@ export function Posed() {
         </ul>
       </details>
 
-      {buy && (
-        <Modal title="Nova parcela" onClose={() => setBuy(null)}>
-          <p className="mb-3 text-[15px] text-body">Parcela broj {parcels.length + 1} košta <strong>{formatCost(nextParcelCost)}</strong>.</p>
-          <CostBars wallet={profile.wallet} cost={nextParcelCost} />
-          <div className="mt-5 flex gap-2">
-            <button type="button" className="btn-primary" disabled={busy || !canAfford(profile.wallet, nextParcelCost)}
-              onClick={async () => { if (await run(() => backend.buyParcel(buy.x, buy.y), 'Parcela je tvoja! Sad izaberi šta ćeš da sagradiš.')) setBuy(null) }}>
-              Kupi parcelu
-            </button>
-            <button type="button" className="btn-ghost" onClick={() => setBuy(null)}>Otkaži</button>
-          </div>
-        </Modal>
-      )}
-
       {buildOn && (
-        <Modal title="Šta da sagradiš?" onClose={() => setBuildOn(null)}>
+        <Modal title={buildOn.parcel ? 'Šta da sagradiš?' : 'Nova građevina'} onClose={() => setBuildOn(null)}>
+          {!buildOn.parcel && <p className="mb-2 text-[13px] text-muted">Parcela dolazi besplatno uz građevinu.</p>}
           <ul className="flex flex-col gap-2">
             {([['Osnovne', false], ['Beogradske građevine', true]] as const).map(([title, city]) => (
               <li key={title} className="flex flex-col gap-2">
@@ -238,7 +252,7 @@ export function Posed() {
                       <div className="mt-0.5 text-[13px] font-bold">{formatCost(BUILDINGS[k].cost)}</div>
                     </div>
                     <button type="button" className="btn-primary min-h-[40px] px-4 text-sm" disabled={busy || !canAfford(profile.wallet, BUILDINGS[k].cost)}
-                      onClick={async () => { if (await run(() => backend.build(buildOn.id, k), `${BUILDINGS[k].name} je sagrađena.`)) setBuildOn(null) }}>Sagradi</button>
+                      onClick={async () => { if (await run(() => buildOn.parcel ? backend.build(buildOn.parcel.id, k) : backend.buildAt(buildOn.x, buildOn.y, k), `${BUILDINGS[k].name} je sagrađena.`)) setBuildOn(null) }}>Sagradi</button>
                   </div>
                 ))}
               </li>
@@ -250,7 +264,7 @@ export function Posed() {
                   <div className="text-[13px] text-muted">{LEGENDS[l.kind].effect}</div>
                 </div>
                 <button type="button" className="btn-primary min-h-[40px] px-4 text-sm" disabled={busy}
-                  onClick={async () => { if (await run(() => backend.placeLegend(buildOn.id, l.kind), `${LEGENDS[l.kind].name} stoji na tvom posedu!`)) setBuildOn(null) }}>Postavi</button>
+                  onClick={async () => { if (await run(() => buildOn.parcel ? backend.placeLegend(buildOn.parcel.id, l.kind) : backend.buildAt(buildOn.x, buildOn.y, l.kind), `${LEGENDS[l.kind].name} stoji na tvom posedu!`)) setBuildOn(null) }}>Postavi</button>
               </li>
             ))}
           </ul>

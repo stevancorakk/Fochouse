@@ -70,7 +70,7 @@ export function Home({ go }: { go: (p: Page) => void }) {
               {canAfford(profile.wallet, HOUSE[nextLevel].cost) ? `Možeš da nadogradiš u: ${HOUSE[nextLevel].name}!` : `Sledeće: ${HOUSE[nextLevel].name}`}
             </button>
           ) : (
-            <button type="button" onClick={() => go('posed')} className="text-left text-sm font-bold text-accent-text hover:underline">Proširi posed novim parcelama</button>
+            <button type="button" onClick={() => go('posed')} className="text-left text-sm font-bold text-accent-text hover:underline">Proširi posed novim građevinama</button>
           )}
         </Card>
       </div>

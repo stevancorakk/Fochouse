@@ -89,6 +89,8 @@ export interface Backend {
   upgradeHouse(): Promise<void>
   buyParcel(x: number, y: number): Promise<void>
   build(parcelId: string, kind: BuildingKind): Promise<void>
+  /** Nova građevina na susednom polju: parcela dolazi uz nju */
+  buildAt(x: number, y: number, kind: BuildingKind | LegendKind): Promise<void>
   placeLegend(parcelId: string, kind: LegendKind): Promise<void>
   buyDecor(kind: DecorKind): Promise<void>
   /** Otmi tuđu parcelu za struju (rat) */

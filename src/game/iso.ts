@@ -557,7 +557,6 @@ export function worldSvg(o: WorldOptions): { svg: string; cells: MapCellHit[]; a
       const d = [P(0.2, 0.2, 0), P(5.8, 0.2, 0), P(5.8, 5.8, 0), P(0.2, 5.8, 0)].map(([a, b]) => `${a.toFixed(1)},${b.toFixed(1)}`).join(' ')
       s.raw(`<polygon points="${d}" fill="#F3EAD8" stroke="#B9A584" stroke-width="2" stroke-dasharray="7 6"/>`)
       const [X, Y] = P(3, 3, 0)
-      s.raw(`<circle cx="${X.toFixed(1)}" cy="${Y.toFixed(1)}" r="${(0.55 * s.u).toFixed(1)}" fill="#636B2F"/><path d="M${(X - 0.25 * s.u).toFixed(1)} ${Y.toFixed(1)}h${(0.5 * s.u).toFixed(1)}M${X.toFixed(1)} ${(Y - 0.25 * s.u).toFixed(1)}v${(0.5 * s.u).toFixed(1)}" stroke="#fff" stroke-width="${(0.09 * s.u).toFixed(1)}" stroke-linecap="round"/>`)
       hitsRaw.push({ x: gx, y: gy, X, Y })
     } else {
       tile(s)

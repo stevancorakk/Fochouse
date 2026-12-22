@@ -224,6 +224,21 @@ export class LocalBackend implements Backend {
     this.save()
   }
 
+  async buildAt(x: number, y: number, kind: BuildingKind | LegendKind) {
+    const u = this.me()
+    if (u.houseLevel < 4) throw new GameError('Širenje se otključava kad sagradiš Vilu.')
+    if (!canBuyCell({ x, y }, this.mine(u.id), this.others(u))) throw new GameError('Ovde ne možeš da gradiš.')
+    const p: Parcel = { id: uid(), ownerId: u.id, x, y, building: null }
+    this.w.parcels.push(p)
+    try {
+      if (kind in BUILDINGS) await this.build(p.id, kind as BuildingKind)
+      else await this.placeLegend(p.id, kind as LegendKind)
+    } catch (e) {
+      this.w.parcels = this.w.parcels.filter(x => x.id !== p.id)
+      throw e
+    }
+  }
+
   async placeLegend(parcelId: string, kind: LegendKind) {
     const u = this.me()
     const p = this.w.parcels.find(x => x.id === parcelId && x.ownerId === u.id)

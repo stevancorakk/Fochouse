@@ -63,8 +63,9 @@ describe('sezone', () => {
 
 describe('parcele i mapa', () => {
   it('cena raste', () => {
-    expect(parcelCost(2)).toEqual({ cigle: 100, staklo: 10 })
-    expect(parcelCost(4)).toEqual({ cigle: 200, staklo: 20 })
+    expect(parcelCost(2)).toEqual({ cigle: 40, staklo: 1 })
+    expect(parcelCost(5)).toEqual({ cigle: 70, staklo: 2 })
+    expect(parcelCost(10)).toEqual({ cigle: 120, staklo: 5 })
   })
   it('kupovina samo uz svoju parcelu i ne uz tuđu', () => {
     const mine = [{ x: 0, y: 0 }]

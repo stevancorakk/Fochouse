@@ -26,9 +26,9 @@ export const HOUSE: Record<HouseLevel, { name: string; desc: string; cost: Parti
 }
 
 // ---------- Parcele i građevine ----------
-/** Cena parcele broj k (k ≥ 2): 50·k cigli i 5·k stakla */
+/** Cena parcele broj k (k ≥ 2): 20 + 10·k cigli i k/2 stakla (zaokruženo nadole) */
 export function parcelCost(k: number): Partial<Wallet> {
-  return { cigle: 50 * k, staklo: 5 * k }
+  return { cigle: 20 + 10 * k, staklo: Math.floor(k / 2) }
 }
 
 export type BasicBuilding = 'garden' | 'solar' | 'library' | 'pool' | 'tennis'
