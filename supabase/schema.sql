@@ -446,3 +446,15 @@ revoke execute on function public.handle_new_user() from public, anon, authentic
 revoke execute on function public.lit_days(uuid) from public, anon, authenticated;
 revoke execute on function public.best_streak(uuid) from public, anon, authenticated;
 revoke execute on function public.estate_points(uuid) from public, anon, authenticated;
+
+-- ---------- Dozvole za aplikaciju (ulogovani korisnici) ----------
+-- Tabele su i dalje zaštićene pravilima iznad (RLS); ovo samo dozvoljava aplikaciji da ih pita.
+grant usage on schema public to anon, authenticated;
+grant select on public.profiles, public.parcels, public.sessions, public.groups to authenticated;
+grant select, insert, update, delete on public.user_data to authenticated;
+grant execute on function
+  public.my_group(), public.start_session(int, boolean, text), public.finish_session(uuid, boolean),
+  public.upgrade_house(), public.buy_parcel(int, int), public.build(uuid, text), public.place_legend(uuid, text),
+  public.buy_decor(text), public.create_group(text), public.join_group(text), public.leave_group(),
+  public.group_overview(), public.claim_season_rewards(), public.delete_account()
+to authenticated;
