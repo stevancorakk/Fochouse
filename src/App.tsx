@@ -13,6 +13,8 @@ import { Kalendar } from './pages/Kalendar'
 import { Podesavanja } from './pages/Podesavanja'
 import { Login } from './pages/Login'
 import { HOUSE } from './game/rules'
+import { Avatar } from './components/Avatar'
+import { useChatUnread } from './lib/chatRead'
 
 export type Page = 'pocetna' | 'fokus' | 'posed' | 'grupa' | 'fakultet' | 'kalendar' | 'podesavanja'
 
@@ -70,6 +72,8 @@ function Shell() {
   const current: Page = focus.active ? 'fokus' : page
   const inSession = !!focus.active
   const me = game.state!.profile
+  const unread = useChatUnread(me.id, game.group?.id, game.group?.lastMessageId)
+  const dot = (id: Page) => id === 'grupa' && unread && current !== 'grupa'
 
   return (
     <div className="flex min-h-screen flex-col lg:flex-row">
@@ -83,12 +87,13 @@ function Shell() {
                 onClick={e => { e.preventDefault(); go(n.id) }}
                 className={`flex items-center gap-3 rounded-[14px] px-3.5 py-2.5 font-semibold no-underline transition-colors ${current === n.id ? 'bg-accent font-bold text-white dark:bg-lime dark:text-[#2B2E1C]' : 'text-ink hover:bg-ground'}`}>
                 <NavIcon id={n.id} />{n.label}
+                {dot(n.id) && <span className="ml-auto h-2.5 w-2.5 rounded-full bg-[#D92D20]" aria-label="nove poruke u četu" />}
               </a>
             ))}
             <div className="mt-auto">
               <a href="#podesavanja" onClick={e => { e.preventDefault(); go('podesavanja') }} aria-current={current === 'podesavanja' ? 'page' : undefined}
                 className={`flex items-center gap-2.5 rounded-[14px] p-2.5 no-underline ${current === 'podesavanja' ? 'bg-accent-soft' : 'bg-ground hover:bg-accent-soft'}`}>
-                <span className="grid h-9 w-9 flex-none place-items-center rounded-full bg-sage font-extrabold text-[#2B2E1C]">{me.username[0]?.toUpperCase()}</span>
+                <Avatar name={me.username} src={me.avatar} size={36} />
                 <span className="min-w-0">
                   <span className="block truncate text-sm font-bold text-ink">{me.username}</span>
                   <span className="block truncate text-xs text-muted">{HOUSE[me.houseLevel].name}{game.group ? ` · ${game.group.name}` : ''}</span>
@@ -101,14 +106,17 @@ function Shell() {
           <header className="sticky top-0 z-30 flex items-center justify-between border-b border-line bg-surface/95 px-4 py-2.5 backdrop-blur lg:hidden" style={{ paddingTop: 'max(0.625rem, env(safe-area-inset-top))' }}>
             <Logo />
             <a href="#podesavanja" onClick={e => { e.preventDefault(); go('podesavanja') }} aria-label="Podešavanja i nalog"
-              className="grid h-10 w-10 place-items-center rounded-full bg-sage font-extrabold text-[#2B2E1C]">{me.username[0]?.toUpperCase()}</a>
+              className="rounded-full"><Avatar name={me.username} src={me.avatar} size={40} /></a>
           </header>
           <nav aria-label="Glavni meni" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-6 border-t border-line bg-surface/95 backdrop-blur lg:hidden" style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}>
             {NAV.map(n => (
               <a key={n.id} href={`#${n.id}`} aria-current={current === n.id ? 'page' : undefined}
                 onClick={e => { e.preventDefault(); go(n.id) }}
                 className={`flex min-h-[58px] flex-col items-center justify-center gap-0.5 text-[11px] font-bold no-underline ${current === n.id ? 'text-accent-text' : 'text-muted'}`}>
-                <span className={`grid h-7 w-12 place-items-center rounded-full ${current === n.id ? 'bg-accent-soft' : ''}`}><NavIcon id={n.id} /></span>
+                <span className={`relative grid h-7 w-12 place-items-center rounded-full ${current === n.id ? 'bg-accent-soft' : ''}`}>
+                  <NavIcon id={n.id} />
+                  {dot(n.id) && <span className="absolute right-2 top-0 h-2.5 w-2.5 rounded-full border-2 border-surface bg-[#D92D20]" aria-label="nove poruke u četu" />}
+                </span>
                 {n.short}
               </a>
             ))}

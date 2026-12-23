@@ -6,6 +6,9 @@ import { BUILDINGS, HOUSE, LEGENDS, MAX_GROUP, TROPHY, canAfford, canConquer, co
 import { CostBars, Modal } from '../components/game'
 import { Card, PageTitle } from '../components/ui'
 import { GroupMap, useGroupColors } from '../components/GroupMap'
+import { GroupChat } from '../components/GroupChat'
+import { Avatar } from '../components/Avatar'
+import { useChatUnread } from '../lib/chatRead'
 import { formatMinutes } from '../lib/dates'
 
 function NoGroup() {
@@ -53,6 +56,7 @@ export function Grupa() {
   const [busy, setBusy] = useState(false)
 
   const colors = useGroupColors(g, me.id)
+  const unread = useChatUnread(me.id, g?.id, g?.lastMessageId)
 
   if (!g) return <NoGroup />
 
@@ -83,7 +87,7 @@ export function Grupa() {
     <li key={m.id}>
       <button type="button" onClick={() => pick(m.id)} className="flex min-h-[48px] w-full items-center gap-3 rounded-2xl px-2.5 py-2 text-left hover:bg-accent-soft">
         <span className="w-5 text-center font-extrabold text-muted">{i + 1}</span>
-        <span className="grid h-9 w-9 flex-none place-items-center rounded-full font-extrabold text-white" style={{ background: colors[m.id] }}>{m.username[0]?.toUpperCase()}</span>
+        <Avatar name={m.username} src={m.avatar} color={colors[m.id]} size={36} />
         <span className="min-w-0 flex-1">
           <span className="block truncate font-bold">{m.username}{m.id === me.id ? ' (ti)' : ''}</span>
           <span className="block text-xs text-muted">{HOUSE[m.houseLevel].name} · {m.studying ? 'upravo uči' : m.lit ? 'svetla upaljena' : 'svetla ugašena'}</span>
@@ -96,7 +100,13 @@ export function Grupa() {
   return (
     <div className="flex flex-col gap-4">
       <PageTitle title={g.name} kicker="Mapa grupe">
-        <button type="button" onClick={copy} className="btn-primary">{copied ? 'Kod je kopiran' : `Kod za poziv: ${g.code}`}</button>
+        <div className="flex flex-wrap gap-2">
+          <a href="#cet" onClick={e => { e.preventDefault(); document.getElementById('cet')?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }}
+            className="btn-ghost relative no-underline lg:hidden">
+            Čet{unread && <span className="absolute -right-0.5 -top-0.5 h-3 w-3 rounded-full border-2 border-surface bg-[#D92D20]" aria-label="nove poruke" />}
+          </a>
+          <button type="button" onClick={copy} className="btn-primary">{copied ? 'Kod je kopiran' : `Kod za poziv: ${g.code}`}</button>
+        </div>
       </PageTitle>
 
       <div className="flex flex-wrap gap-4">
@@ -119,6 +129,7 @@ export function Grupa() {
         </GroupMap>
 
         <aside className="flex flex-[1_1_320px] flex-col gap-4">
+          <GroupChat g={g} meId={me.id} colors={colors} className="scroll-mt-20" />
           <Card label={`Sezona · ${season.label}`} right={<span className="text-[13px] font-bold text-accent-text">još {daysLeftInSeason(new Date())} dana</span>}>
             <ol className="flex flex-col">{byHours.map((m, i) => row(m, i, formatMinutes(m.seasonMin)))}</ol>
             <p className="text-[13px] text-muted">Prva tri na kraju sezone dobijaju statuu, fontanu i klupu za posed.</p>

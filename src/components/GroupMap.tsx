@@ -3,6 +3,7 @@ import type { GroupInfo } from '../game/types'
 import type { DecorKind } from '../game/rules'
 import { PLAYER_COLORS, worldSvg } from '../game/iso'
 import { PanZoomMap } from './PanZoomMap'
+import { Avatar } from './Avatar'
 
 /** Stalne boje igrača (ti si uvek žut) */
 export function useGroupColors(g: GroupInfo | null, meId: string) {
@@ -59,7 +60,7 @@ export function GroupMap({ g, meId, myDecor, colors, focusId, onPick, onBackgrou
           <button type="button" onClick={() => onPick?.(m.id)}
             className="flex items-center gap-1.5 whitespace-nowrap rounded-full border-2 bg-white py-1 pl-1 pr-2.5 text-xs font-extrabold text-[#2B2E1C] shadow sm:text-[13px]"
             style={{ borderColor: colors[m.id] }}>
-            <span className="grid h-5 w-5 place-items-center rounded-full text-[11px] text-white" style={{ background: colors[m.id] }}>{m.username[0]?.toUpperCase()}</span>
+            <Avatar name={m.username} src={m.avatar} color={colors[m.id]} size={20} />
             {m.username}
             {m.studying && <span className="ml-0.5 inline-flex items-center gap-1 rounded-full bg-[#FFE27A] px-1.5 text-[10px] text-[#5A4500]"><span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#E8A300]" />uči</span>}
           </button>

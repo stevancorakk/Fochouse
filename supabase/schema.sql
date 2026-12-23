@@ -76,6 +76,20 @@ create table if not exists public.user_data (
   updated_at timestamptz not null default now()
 );
 
+-- ---------- Profilne slike i grupni čet ----------
+alter table public.profiles add column if not exists avatar text
+  constraint profiles_avatar_check check (avatar is null or (length(avatar) <= 40000
+    and avatar ~ '^data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$'));
+
+create table if not exists public.messages (
+  id bigint generated always as identity primary key,
+  group_id uuid not null references public.groups on delete cascade,
+  user_id uuid not null references public.profiles on delete cascade,
+  body text not null check (char_length(body) between 1 and 500),
+  created_at timestamptz not null default now()
+);
+create index if not exists messages_group on public.messages (group_id, id desc);
+
 -- ---------- Novi nalog: profil + šator na parceli (0,0) ----------
 create or replace function public.handle_new_user() returns trigger
 language plpgsql security definer set search_path = public as $$
@@ -401,6 +415,44 @@ begin
   update public.parcels set owner_id = me.id, building = null, golden = false where id = t.id;
 end $$;
 
+-- ---------- Profilna slika i čet ----------
+create or replace function public.set_avatar(p_data text) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  update public.profiles set avatar = nullif(p_data, '') where id = auth.uid();
+end $$;
+
+create or replace function public.get_messages(p_after bigint default 0) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare g uuid := public.my_group();
+begin
+  if g is null then return '[]'::jsonb; end if;
+  return coalesce((select jsonb_agg(x.m order by x.id) from (
+    select m.id, jsonb_build_object('id', m.id, 'userId', m.user_id, 'username', p.username,
+                                   'body', m.body, 'at', m.created_at) m
+    from public.messages m join public.profiles p on p.id = m.user_id
+    where m.group_id = g and m.id > coalesce(p_after, 0)
+    order by m.id desc limit 100) x), '[]'::jsonb);
+end $$;
+
+create or replace function public.send_message(p_body text) returns void
+language plpgsql security definer set search_path = public as $$
+declare g uuid := public.my_group(); b text := btrim(coalesce(p_body, ''));
+begin
+  if g is null then raise exception 'Čet radi samo u grupi.'; end if;
+  if b = '' then raise exception 'Poruka je prazna.'; end if;
+  if char_length(b) > 500 then raise exception 'Poruka može da ima najviše 500 znakova.'; end if;
+  if (select count(*) from public.messages where user_id = auth.uid() and created_at > now() - interval '10 seconds') >= 5 then
+    raise exception 'Polako, sačekaj par sekundi.'; end if;
+  insert into public.messages (group_id, user_id, body) values (g, auth.uid(), b);
+end $$;
+
+create or replace function public.delete_message(p_id bigint) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  delete from public.messages where id = p_id and user_id = auth.uid();
+end $$;
+
 -- ---------- Grupe ----------
 create or replace function public.move_into_group(p_user uuid, p_group uuid) returns void
 language plpgsql security definer set search_path = public as $$
@@ -462,6 +514,7 @@ begin
   s1 := (s0 + interval '3 months')::date;
   return jsonb_build_object(
     'id', g.id, 'name', g.name, 'code', g.code,
+    'lastMessageId', coalesce((select max(id) from public.messages where group_id = g.id), 0),
     'members', coalesce((select jsonb_agg(jsonb_build_object(
         'id', p.id, 'username', p.username, 'houseLevel', p.house_level,
         'seasonMin', coalesce((select sum(minutes) from public.sessions s where s.user_id = p.id and s.ended_at is not null
@@ -472,6 +525,7 @@ begin
                       and s.started_at > now() - make_interval(mins => s.planned + 5)),
         'parcels', (select count(*) from public.parcels where owner_id = p.id),
         'points', public.estate_points(p.id),
+        'avatar', p.avatar,
         'trophies', p.trophies))
       from public.profiles p where p.group_id = g.id), '[]'),
     'parcels', coalesce((select jsonb_agg(jsonb_build_object(
@@ -520,6 +574,7 @@ alter table public.sessions enable row level security;
 alter table public.season_awards enable row level security;
 alter table public.user_data enable row level security;
 alter table public.conquests enable row level security;
+alter table public.messages enable row level security;
 
 drop policy if exists "profil: svoj i iz grupe" on public.profiles;
 create policy "profil: svoj i iz grupe" on public.profiles for select
@@ -550,6 +605,7 @@ revoke execute on function public.best_streak(uuid) from public, anon, authentic
 revoke execute on function public.estate_points(uuid) from public, anon, authenticated;
 revoke execute on function public.is_protected(uuid) from public, anon, authenticated;
 revoke execute on function public.conquer(int, int) from public, anon;
+revoke execute on function public.set_avatar(text), public.get_messages(bigint), public.send_message(text), public.delete_message(bigint) from public, anon;
 
 -- ---------- Dozvole za aplikaciju (ulogovani korisnici) ----------
 -- Tabele su i dalje zaštićene pravilima iznad (RLS); ovo samo dozvoljava aplikaciji da ih pita.
@@ -559,6 +615,6 @@ grant select, insert, update, delete on public.user_data to authenticated;
 grant execute on function
   public.my_group(), public.start_session(int, boolean, text), public.finish_session(uuid, boolean),
   public.upgrade_house(), public.buy_parcel(int, int), public.build(uuid, text), public.place_legend(uuid, text),
-  public.buy_decor(text), public.conquer(int, int), public.build_at(int, int, text), public.create_group(text), public.join_group(text), public.leave_group(),
+  public.buy_decor(text), public.conquer(int, int), public.build_at(int, int, text), public.set_avatar(text), public.get_messages(bigint), public.send_message(text), public.delete_message(bigint), public.create_group(text), public.join_group(text), public.leave_group(),
   public.group_overview(), public.claim_season_rewards(), public.delete_account()
 to authenticated;

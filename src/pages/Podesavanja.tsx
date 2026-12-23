@@ -5,16 +5,47 @@ import { backend } from '../game/backend'
 import { LocalBackend } from '../game/local'
 import type { Theme } from '../lib/types'
 import { Card, PageTitle } from '../components/ui'
+import { Avatar } from '../components/Avatar'
+import { imageToAvatar } from '../lib/avatar'
 
 export function Podesavanja() {
   const { data, updateSettings } = useStore()
   const game = useGame()
   const [sure, setSure] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const me = game.state!.profile
   const demo = backend instanceof LocalBackend ? backend : null
 
   return (
     <div className="flex flex-col gap-4">
       <PageTitle title="Podešavanja" kicker={`Prijavljen si kao ${game.state?.profile.username}`} />
+      <Card label="Profilna slika">
+        <div className="flex flex-wrap items-center gap-4">
+          <Avatar name={me.username} src={me.avatar} size={72} />
+          <div className="flex flex-col gap-2">
+            <div className="flex flex-wrap gap-2">
+              <label className={`btn-primary cursor-pointer ${busy ? 'pointer-events-none opacity-60' : ''}`}>
+                {me.avatar ? 'Promeni sliku' : 'Dodaj sliku'}
+                <input type="file" accept="image/*" className="sr-only" disabled={busy}
+                  onChange={async e => {
+                    const f = e.target.files?.[0]
+                    e.target.value = ''
+                    if (!f) return
+                    setBusy(true)
+                    try {
+                      const url = await imageToAvatar(f)
+                      await game.act(() => backend.setAvatar(url), 'Profilna slika je sačuvana.')
+                    } catch (x) {
+                      game.setToast({ kind: 'error', text: x instanceof Error ? x.message : 'Slika nije sačuvana.' })
+                    } finally { setBusy(false) }
+                  }} />
+              </label>
+              {me.avatar && <button type="button" className="btn-ghost" disabled={busy} onClick={() => game.act(() => backend.setAvatar(null), 'Profilna slika je uklonjena.')}>Ukloni</button>}
+            </div>
+            <p className="text-[13px] text-muted">Vidi je tvoja grupa: na mapi, u rang listama i u četu. Slika se iseče na kvadrat i smanji.</p>
+          </div>
+        </div>
+      </Card>
       <Card label="Izgled">
         <fieldset>
           <legend className="mb-2 text-sm font-semibold">Tema</legend>
@@ -52,7 +83,7 @@ export function Podesavanja() {
         <p className="text-sm text-body">
           {game.mode === 'demo'
             ? 'Demo režim: nalog i podaci postoje samo u ovom pregledaču.'
-            : 'Zadatke i kolokvijume vidiš samo ti. Grupa vidi tvoje ime, kuću, posed, svetla i sate u sezoni.'}
+            : 'Zadatke i kolokvijume vidiš samo ti. Grupa vidi tvoje ime, profilnu sliku, kuću, posed, svetla, sate u sezoni i poruke u četu.'}
         </p>
         <div className="flex flex-wrap gap-2">
           <button type="button" className="btn-ghost" onClick={() => game.signOut()}>Odjavi se</button>

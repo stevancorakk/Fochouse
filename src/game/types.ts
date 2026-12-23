@@ -13,6 +13,8 @@ export interface Profile {
   trophies: Trophy[]
   championCount: number
   groupId: string | null
+  /** profilna slika kao data URL (mala JPEG slika) */
+  avatar?: string | null
 }
 
 export interface Parcel {
@@ -51,6 +53,7 @@ export interface MemberInfo {
   studying: boolean
   parcels: number
   points: number
+  avatar?: string | null
   trophies: Trophy[]
 }
 
@@ -60,8 +63,18 @@ export interface GroupInfo {
   code: string
   members: MemberInfo[]
   parcels: Parcel[]
+  /** id poslednje poruke u četu (0 ako nema) */
+  lastMessageId: number
   /** poslednja osvajanja u grupi, najnovije prvo */
   events: ConquestEvent[]
+}
+
+export interface ChatMessage {
+  id: number
+  userId: string
+  username: string
+  body: string
+  at: string
 }
 
 export interface ConquestEvent {
@@ -93,6 +106,12 @@ export interface Backend {
   buildAt(x: number, y: number, kind: BuildingKind | LegendKind): Promise<void>
   placeLegend(parcelId: string, kind: LegendKind): Promise<void>
   buyDecor(kind: DecorKind): Promise<void>
+  /** Profilna slika (data URL) ili null da se ukloni */
+  setAvatar(data: string | null): Promise<void>
+  /** Poruke grupe posle datog id-ja (0 = poslednjih 100), od starije ka novijoj */
+  messages(afterId: number): Promise<ChatMessage[]>
+  sendMessage(body: string): Promise<void>
+  deleteMessage(id: number): Promise<void>
   /** Otmi tuđu parcelu za struju (rat) */
   conquer(x: number, y: number): Promise<void>
   createGroup(name: string): Promise<void>

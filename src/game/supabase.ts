@@ -5,7 +5,7 @@
  */
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import type { BuildingKind, DecorKind, HouseLevel, LegendKind, ParcelBuilding, Wallet } from './rules'
-import { GameError, type Backend, type FinishResult, type GroupInfo, type MyState, type Trophy } from './types'
+import { GameError, type Backend, type ChatMessage, type FinishResult, type GroupInfo, type MyState, type Trophy } from './types'
 
 const EMAIL_DOMAIN = 'users.fochouse.app'
 const toEmail = (u: string) => `${u.trim().toLowerCase()}@${EMAIL_DOMAIN}`
@@ -13,6 +13,7 @@ const toEmail = (u: string) => `${u.trim().toLowerCase()}@${EMAIL_DOMAIN}`
 interface ProfileRow {
   id: string; username: string; house_level: number; struja: number; drvo: number; cigle: number; staklo: number
   total_min: number; decor: string[]; trophies: Trophy[]; champion_count: number; group_id: string | null
+  avatar?: string | null
 }
 
 function fail(e: { message?: string } | null): never {
@@ -82,7 +83,7 @@ export class SupabaseBackend implements Backend {
       profile: {
         id: r.id, username: r.username, houseLevel: r.house_level as HouseLevel,
         wallet: { struja: r.struja, drvo: r.drvo, cigle: r.cigle, staklo: r.staklo },
-        totalMin: r.total_min, decor: r.decor as DecorKind[], trophies: r.trophies ?? [], championCount: r.champion_count, groupId: r.group_id,
+        totalMin: r.total_min, decor: r.decor as DecorKind[], trophies: r.trophies ?? [], championCount: r.champion_count, groupId: r.group_id, avatar: r.avatar ?? null,
       },
       parcels: (parcels.data ?? []).map(x => ({ id: x.id, ownerId: x.owner_id, x: x.x, y: x.y, building: x.building as ParcelBuilding, golden: x.golden })),
       sessions: (sessions.data ?? []).map(s => ({
@@ -111,8 +112,12 @@ export class SupabaseBackend implements Backend {
   async leaveGroup() { await this.rpc('leave_group') }
   async group(): Promise<GroupInfo | null> {
     const g = await this.rpc<GroupInfo | null>('group_overview')
-    return g ? { ...g, events: g.events ?? [] } : null
+    return g ? { ...g, events: g.events ?? [], lastMessageId: g.lastMessageId ?? 0 } : null
   }
+  async setAvatar(data: string | null) { await this.rpc('set_avatar', { p_data: data ?? '' }) }
+  async messages(afterId: number): Promise<ChatMessage[]> { return (await this.rpc<ChatMessage[]>('get_messages', { p_after: afterId })) ?? [] }
+  async sendMessage(body: string) { await this.rpc('send_message', { p_body: body }) }
+  async deleteMessage(id: number) { await this.rpc('delete_message', { p_id: id }) }
   async claimSeasonRewards() { await this.rpc('claim_season_rewards') }
 
   async loadUserData() {

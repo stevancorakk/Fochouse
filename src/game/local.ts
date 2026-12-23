@@ -9,7 +9,7 @@ import {
   canConquer, conquerCost, refundOf, parcelCost, placeEstate, prevSeason, seasonOf, seasonRange, sessionReward, subtract,
   bonusesOf, type BuildingKind, type Bonuses, type DecorKind, type HouseLevel, type LegendKind, type TrophyKind,
 } from './rules'
-import { GameError, type Backend, type FinishResult, type ConquestEvent, type GroupInfo, type MyState, type Parcel, type Profile, type SessionRec } from './types'
+import { GameError, type Backend, type FinishResult, type ChatMessage, type ConquestEvent, type GroupInfo, type MyState, type Parcel, type Profile, type SessionRec } from './types'
 
 interface UserRow extends Profile { passHash: string }
 interface SessionRow extends SessionRec { userId: string; endedAt?: string }
@@ -24,6 +24,7 @@ interface World {
   userData: Record<string, unknown>
   current: string | null
   events?: (ConquestEvent & { groupId: string })[]
+  messages?: (ChatMessage & { groupId: string })[]
 }
 
 const KEY = 'fochouse-demo-world-v1'
@@ -68,6 +69,15 @@ function seedWorld(): World {
       w.users[id].totalMin += 50
     }
   })
+  const chat: [string, string, number][] = [
+    ['Ana', 'Ko uči danas za kolokvijum iz OE?', 190],
+    ['Luka', 'Ja, krećem sa sesijom od 90 min 💪', 175],
+    ['Jovana', 'Ja ću posle predavanja, ostavite mi svetla upaljena 😅', 120],
+    ['Ana', 'Luka, ne diraj mi bazen 😂', 30],
+  ]
+  w.messages = chat.map(([who, body, minAgo], i) => ({
+    id: i + 1, groupId: g.id, userId: `bot-${who.toLowerCase()}`, username: who, body, at: new Date(now - minAgo * 60000).toISOString(),
+  }))
   return w
 }
 
@@ -266,6 +276,35 @@ export class LocalBackend implements Backend {
       (!s.endedAt && s.minutes < 0 && Date.now() - Date.parse(s.start) < (s.planned + 5) * 60000)))
   }
 
+  async setAvatar(data: string | null) {
+    this.me().avatar = data
+    this.save()
+  }
+
+  async messages(afterId: number): Promise<ChatMessage[]> {
+    const u = this.me()
+    if (!u.groupId) return []
+    return (this.w.messages ?? []).filter(m => m.groupId === u.groupId && m.id > afterId).slice(-100)
+      .map(({ groupId: _g, ...m }) => ({ ...m, username: this.w.users[m.userId]?.username ?? m.username }))
+  }
+
+  async sendMessage(body: string) {
+    const u = this.me()
+    if (!u.groupId) throw new GameError('Čet radi samo u grupi.')
+    const b = body.trim()
+    if (!b) throw new GameError('Poruka je prazna.')
+    if (b.length > 500) throw new GameError('Poruka može da ima najviše 500 znakova.')
+    const list = (this.w.messages ??= [])
+    list.push({ id: (list.at(-1)?.id ?? 0) + 1, groupId: u.groupId, userId: u.id, username: u.username, body: b, at: new Date().toISOString() })
+    this.save()
+  }
+
+  async deleteMessage(id: number) {
+    const u = this.me()
+    this.w.messages = (this.w.messages ?? []).filter(m => !(m.id === id && m.userId === u.id))
+    this.save()
+  }
+
   async conquer(x: number, y: number) {
     const u = this.me()
     const target = this.others(u).find(p => p.x === x && p.y === y)
@@ -333,6 +372,7 @@ export class LocalBackend implements Backend {
     const ids = new Set(members.map(m => m.id))
     return {
       id: g.id, name: g.name, code: g.code,
+      lastMessageId: Math.max(0, ...(this.w.messages ?? []).filter(m => m.groupId === g.id).map(m => m.id)),
       events: (this.w.events ?? []).filter(e => e.groupId === g.id).slice(0, 10).map(({ groupId: _g, ...e }) => e),
       parcels: structuredClone(this.w.parcels.filter(p => ids.has(p.ownerId))),
       members: members.map(m => {
@@ -346,6 +386,7 @@ export class LocalBackend implements Backend {
           studying: m.id === 'bot-luka' || this.w.sessions.some(s => s.userId === m.id && !s.endedAt && Date.now() - Date.parse(s.start) < (s.planned + 5) * 60000),
           parcels: ps.length,
           points: estatePoints(ps, m.decor, m.trophies.length),
+          avatar: m.avatar ?? null,
           trophies: m.trophies,
         }
       }),
@@ -378,6 +419,7 @@ export class LocalBackend implements Backend {
   async deleteAccount() {
     const u = this.me()
     delete this.w.users[u.id]
+    this.w.messages = (this.w.messages ?? []).filter(m => m.userId !== u.id)
     this.w.parcels = this.w.parcels.filter(p => p.ownerId !== u.id)
     this.w.sessions = this.w.sessions.filter(s => s.userId !== u.id)
     delete this.w.userData[u.id]
